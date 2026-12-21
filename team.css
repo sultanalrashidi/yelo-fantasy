@@ -26,8 +26,8 @@ body.v2 #v2{display:block}
 .pitch::after{content:"";position:absolute;left:50%;top:10px;width:120px;height:56px;margin-left:-60px;border:2px solid rgba(255,255,255,.28);border-top:0;border-radius:0 0 10px 10px;pointer-events:none}
 .ln2{position:relative;z-index:1;display:flex;justify-content:center;gap:6px;margin:10px 0}
 .pl{width:min(19%,92px);display:flex;flex-direction:column;align-items:center;text-align:center;position:relative}
-.sh{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font:800 13px/1 var(--ar);color:#fff;border:2px solid rgba(255,255,255,.85);box-shadow:0 3px 8px rgba(0,0,0,.25)}
-.pl .nmx{margin-top:4px;background:#fff;color:#111;font-size:13px;font-weight:700;line-height:1.5;border-radius:6px 6px 0 0;padding:1px 5px;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sh{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font:800 12px/1 var(--ar);color:#fff;border:3px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,.25)}
+.pl .nmx{margin-top:4px;background:#fff;color:#111;font-size:11px;font-weight:700;line-height:1.25;direction:ltr;min-height:2.5em;display:grid;place-items:center;white-space:normal!important;overflow-wrap:anywhere;letter-spacing:-.2px;border-radius:6px 6px 0 0;padding:1px 2px;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pl .px{background:var(--band);color:#fff;font:800 13px/1.6 var(--ar);border-radius:0 0 6px 6px;width:100%;font-variant-numeric:tabular-nums}
 .pl .cv{position:absolute;top:-4px;inset-inline-start:calc(50% + 12px);background:#111;color:var(--snap);font:800 13px/20px var(--ar);width:20px;height:20px;border-radius:50%}
 .pl .cv.v{color:#fff;background:#555}
@@ -130,3 +130,5 @@ body.v2 #v2{display:block}
 .box .cmp th,.box .cmp td{background:none;color:var(--ink);position:static}
 .box .cmp tbody th{color:var(--mute)}
 .box .cmp td.win{background:color-mix(in srgb,var(--snap) 20%,transparent)}
+.tr .d{direction:ltr;unicode-bidi:isolate}
+.tr .o,.tr .i{unicode-bidi:plaintext}

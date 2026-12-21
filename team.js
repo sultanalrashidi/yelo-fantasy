@@ -8,7 +8,9 @@ const latest=R[R.length-1].gw;
 const byNick={};Object.entries(D.league.nick||{}).forEach(([e,n])=>byNick[n]=+e);
 const CH={uteam:'التشكيلة المفتوحة','2capt':'الكابتن المزدوج',wildcard:'الوايلد كارد',pdbus:'بطاقة pdbus'};
 const chipName=c=>CH[c]||c;
-const TC=['#d62839','#0b6e4f','#1d4ed8','#c2410c','#7c3aed','#0e7490','#b45309','#334155','#be185d','#15803d','#a16207','#4338ca','#0f766e','#9f1239','#1e40af','#6d28d9','#047857','#78350f'];
+// real club colours: [shirt, text, ring]
+const KIT={AHL:['#0b7a3e','#fff','#fff'],FAT:['#1565c0','#fff','#fff'],FYH:['#f47b20','#13294b','#13294b'],HIL:['#0055a5','#fff','#fff'],ETT:['#007a3d','#fff','#d7262e'],ITT:['#ffd100','#111','#111'],KLJ:['#1e8449','#ffd100','#ffd100'],NAS:['#fcd116','#1b2a6b','#1b2a6b'],RIY:['#c8102e','#fff','#111'],SHB:['#ffffff','#111','#111'],TWN:['#ffc20e','#13294b','#13294b'],QAD:['#d71920','#ffd100','#ffd100'],KLD:['#1f7a3c','#e8c15a','#e8c15a'],NEO:['#f05a28','#fff','#fff'],HAZ:['#f7941d','#111','#111'],ABH:['#1b6b3a','#ffd100','#ffd100'],FSL:['#5b2c83','#fff','#fff'],DIR:['#ffffff','#0d4d2e','#c9a227']};
+const kit=t=>KIT[S.teams[t]?.[1]]||['#334155','#fff','#fff'];
 const times=n=>n==0?'ولا مرة':n==1?'مرة':n==2?'مرتين':n+' مرات';
 const num=n=>Number(n).toLocaleString('en-US');
 let S=null;
@@ -81,7 +83,7 @@ function pitch(g,e){
   const p=S.picks[g][e],sub=S.subs[g]?.[e]||[];
   const sin=new Set(sub.map(x=>x[0])),sout=new Set(sub.map(x=>x[1]));
   const card=x=>{const[id,m,f]=x;const t=pteam(id);const v=pts(g,id)*Math.max(m,1);
-    return `<div class="pl${m==0&&sout.has(id)?' off':''}"><div class="sh" style="background:${TC[(t-1)%TC.length]}">${esc(S.teams[t]?.[1]||'')}</div>${f==1?'<span class="cv">C</span>':f==2?'<span class="cv v">V</span>':''}${sin.has(id)?'<span class="sb in">↑</span>':sout.has(id)?'<span class="sb out">↓</span>':''}<div class="nmx">${esc(pn(id))}</div><div class="px">${v}</div></div>`};
+    return `<div class="pl${m==0&&sout.has(id)?' off':''}"><div class="sh" style="background:${kit(t)[0]};color:${kit(t)[1]};border-color:${kit(t)[2]}">${esc(S.teams[t]?.[1]||'')}</div>${f==1?'<span class="cv">C</span>':f==2?'<span class="cv v">V</span>':''}${sin.has(id)?'<span class="sb in">↑</span>':sout.has(id)?'<span class="sb out">↓</span>':''}<div class="nmx">${esc(pn(id))}</div><div class="px">${v}</div></div>`};
   const xi=p.slice(0,11),bench=p.slice(11);
   let h='<div class="pitch">';
   for(const ps of[1,2,3,4]){const row=xi.filter(x=>ppos(x[0])==ps);if(row.length)h+=`<div class="ln2">${row.map(card).join('')}</div>`}
