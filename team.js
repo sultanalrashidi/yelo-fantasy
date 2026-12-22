@@ -54,7 +54,7 @@ const playedXI=(g,e)=>(S.picks[g]?.[e]||[]).filter(([id,m])=>m>0&&!((isFinal(g)|
 async function load(){
   if(S)return true;
   v2.innerHTML='<div class="wrap ld">جاري التحميل…</div>';
-  try{const r=await fetch('squads.json');if(!r.ok)throw 0;S=await r.json();
+  try{const r=await fetch('squads.json',{cache:'no-cache'});if(!r.ok)throw 0;S=await r.json();
     for(const k of['pts','mins','picks','tr','subs','chip'])for(const g in S[k])S[k][+g]=S[k][g];
     netTransfers();return true}
   catch(err){v2.innerHTML='<div class="wrap ld">ما قدرت أحمّل بيانات الفرق. حدّث الصفحة وجرّب مرة ثانية.</div>';return false}
