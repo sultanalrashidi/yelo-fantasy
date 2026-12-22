@@ -35,11 +35,28 @@ const capName=(g,e)=>(capOf(g,e)||[]).map(x=>pn(x[0])).join(' + ');
 const isFinal=g=>S.final.includes(g);
 const net=(e,g)=>{const h=H(e,g);return h?h[0]-h[3]:null};
 
+// confirmed transfers: the squad the round started with vs the squad before it
+// (after a free-hit style "uteam" round the squad goes back, so compare with the round before that)
+function netTransfers(){
+  const tr={};
+  for(const g of S.gws){tr[g]={};
+    for(const e in S.picks[g]||{}){
+      let p=g-1;while(p>=1&&S.chip[p]?.[e]=='uteam')p--;
+      const base=S.picks[p]?.[e];if(!base)continue;
+      const cur=new Set(S.picks[g][e].map(x=>x[0])),old=new Set(base.map(x=>x[0]));
+      const outs=[...old].filter(x=>!cur.has(x)),ins=[...cur].filter(x=>!old.has(x));
+      const pairs=[];
+      for(const pos of[1,2,3,4]){const o=outs.filter(x=>ppos(x)==pos),i=ins.filter(x=>ppos(x)==pos);while(o.length&&i.length)pairs.push([o.shift(),i.shift()])}
+      if(pairs.length)tr[g][e]=pairs}}
+  S.tr=tr;
+}
+const playedXI=(g,e)=>(S.picks[g]?.[e]||[]).filter(([id,m])=>m>0&&!((isFinal(g)||S.done?.[g]?.includes(pteam(id)))&&!(S.mins[g]?.[id]>0))).map(x=>x[0]);
 async function load(){
   if(S)return true;
   v2.innerHTML='<div class="wrap ld">جاري التحميل…</div>';
   try{const r=await fetch('squads.json');if(!r.ok)throw 0;S=await r.json();
-    for(const k of['pts','mins','picks','tr','subs','chip'])for(const g in S[k])S[k][+g]=S[k][g];return true}
+    for(const k of['pts','mins','picks','tr','subs','chip'])for(const g in S[k])S[k][+g]=S[k][g];
+    netTransfers();return true}
   catch(err){v2.innerHTML='<div class="wrap ld">ما قدرت أحمّل بيانات الفرق. حدّث الصفحة وجرّب مرة ثانية.</div>';return false}
 }
 
@@ -73,7 +90,7 @@ function moves(g){
     return `<div class="box"><div class="mh"><a href="#team-${e}-gw${g}">${esc(nick(e))}</a><span class="rk">${r?'المركز '+r.rank+' · '+mv:''}</span></div>
      <div class="row"><span>${net(e,g)} نقطة</span>${S.chip[g]?.[e]?`<span class="chip">${esc(chipName(S.chip[g][e]))}</span>`:''}${hh?.[3]?`<span class="hit">خصم ${hh[3]}</span>`:''}${hh?.[4]?`<span>الدكة ${hh[4]}</span>`:''}</div>
      <p class="nt">${capTxt}</p>
-     ${trs.length?trs.map(([o,i])=>trRow(g,o,i)).join(''):'<p class="nt m">ما سوّى ولا انتقال.</p>'}
+     ${S.chip[g]?.[e]=='uteam'?'<p class="nt m">تشكيلة مؤقتة لهالجولة بس، وترجع الجولة الجاية.</p>':''}${trs.length?trs.map(([o,i])=>trRow(g,o,i)).join(''):'<p class="nt m">ما سوّى ولا انتقال.</p>'}
      ${subs.map(([i,o])=>`<p class="nt">من الدكة: ${esc(pn(i))} دخل بدال ${esc(pn(o))} وجاب ${pts(g,i)}</p>`).join('')}</div>`}).join('');
   h+='</div></section>';
   v2.innerHTML=h;
@@ -101,7 +118,7 @@ function team(e,g){
   const fin=gl.filter(isFinal);
   // season stats (all rounds played)
   let sum=0,best=null,worst=null,hits=0,bench=0,ntr=0,capT=0,bestCap=null;const contrib={},ledger=[],chips=[];
-  gl.forEach(x=>{const n=net(e,x),hh=H(e,x);sum+=n;hits+=hh[3];bench+=hh[4];ntr+=hh[2];
+  gl.forEach(x=>{const n=net(e,x),hh=H(e,x);sum+=n;hits+=hh[3];bench+=hh[4];ntr+=(S.tr[x]?.[e]||[]).length;
     if(!best||n>best[1])best=[x,n];if(!worst||n<worst[1])worst=[x,n];
     const cp=capPts(x,e);capT+=cp;if(!bestCap||cp>bestCap[1])bestCap=[x,cp,capName(x,e)];
     S.picks[x][e].forEach(([id,m])=>{if(m>0)contrib[id]=(contrib[id]||0)+pts(x,id)*m});
@@ -115,7 +132,7 @@ function team(e,g){
   // report
   const rp=[];
   rp.push(`<strong>${esc(nick(e))}</strong> جمع ${num(hl[1])} نقطة بعد ${gl.length} جولة، بمعدل ${avg} نقطة للجولة، وهو الحين ${r?'بالمركز '+r.rank:''}${r&&r.rank==1&&second?` ومتقدم بفارق ${r.total-second.total} عن ${esc(nick(second.entry))}`:lead&&r?` ويبعد ${lead.total-r.total} نقطة عن المتصدر ${esc(nick(lead.entry))}`:''}.`);
-  rp.push(`أفضل جولة له كانت الجولة ${best[0]} بـ${best[1]} نقطة، وأسوأها الجولة ${worst[0]} بـ${worst[1]}. كسب الجولة ${times(w)}، وطلع مهزوم الجولة ${times(l)}.`);
+  rp.push(`أفضل جولة له كانت الجولة ${best[0]} بـ${best[1]} نقطة، وأسوأها الجولة ${worst[0]} بـ${worst[1]}. كسب الجولة ${times(w)}، وطلع مرقعة الجولة ${times(l)}.`);
   if(top5.length)rp.push(`أكثر لاعب خدمه ${esc(pn(top5[0][0]))} بـ${top5[0][1]} نقطة${top5[1]?`، وبعده ${esc(pn(top5[1][0]))} بـ${top5[1][1]}`:''}. الكباتن جابوا له ${capT} نقطة بالموسم، وأفضل كابتن كان ${esc(bestCap[2])} بالجولة ${bestCap[0]} (${bestCap[1]}).`);
   rp.push(ledger.length?`سوّى ${ntr} انتقال ودفع ${hits?hits+' نقطة خصومات':'ولا نقطة خصومات'}. أنجح صفقة: ${esc(pn(sortedL[0][2]))} بدال ${esc(pn(sortedL[0][1]))} بالجولة ${sortedL[0][0]} (${sortedL[0][3]>0?'+':''}${sortedL[0][3]})، وأسوأها ${esc(pn(sortedL.at(-1)[2]))} بدال ${esc(pn(sortedL.at(-1)[1]))} بالجولة ${sortedL.at(-1)[0]} (${sortedL.at(-1)[3]>0?'+':''}${sortedL.at(-1)[3]}).`:'ما سوّى ولا انتقال طول الموسم.');
   rp.push(`ضيّع ${bench} نقطة على الدكة. ${chips.length?'البطاقات اللي لعبها: '+esc(chips.join('، '))+'.':'ما لعب ولا بطاقة للحين.'}`);
@@ -140,12 +157,12 @@ function team(e,g){
   <section><div class="wrap"><h2>إحصائيات الموسم</h2><div class="st2">
    <div><small>المعدل بالجولة</small><b>${avg}</b><p>نقطة صافية</p></div>
    <div><small>أفضل جولة</small><b>${best[1]}</b><p>الجولة ${best[0]}</p></div>
-   <div><small>بطل / مهزوم</small><b>${w} / ${l}</b><p>عدد الجولات</p></div>
+   <div><small>بطل / مرقعة</small><b>${w} / ${l}</b><p>عدد الجولات</p></div>
    <div><small>نقاط الكباتن</small><b>${capT}</b><p>أفضلها ${esc(bestCap[2])} (${bestCap[1]})</p></div>
    <div><small>الخصومات</small><b>${hits}</b><p>${ntr} انتقال بالموسم</p></div>
    <div><small>نقاط الدكة</small><b>${bench}</b><p>ضاعت على الدكة</p></div>
   </div></div></section>
-  <section><div class="wrap"><h2>نقاط كل جولة</h2><div class="box bars">${gl.map(x=>{const n=net(e,x);return `<div class="bar"><span>ج${x}</span><i class="${RG[x]?.champ==e?'w':RG[x]?.loser==e?'l':''}" style="width:${Math.max(4,Math.round(n/mx*100))}%"></i><b>${n}</b></div>`}).join('')}<p class="hint">الأخضر: بطل الجولة · الأحمر: مهزوم الجولة</p></div></div></section>
+  <section><div class="wrap"><h2>نقاط كل جولة</h2><div class="box bars">${gl.map(x=>{const n=net(e,x);return `<div class="bar"><span>ج${x}</span><i class="${RG[x]?.champ==e?'w':RG[x]?.loser==e?'l':''}" style="width:${Math.max(4,Math.round(n/mx*100))}%"></i><b>${n}</b></div>`}).join('')}<p class="hint">الأخضر: بطل الجولة · الأحمر: مرقعة الجولة</p></div></div></section>
   <section><div class="wrap"><h2>أكثر اللاعبين نقاطاً له</h2><div class="box top5">${top5.map(([id,v])=>`<div><span>${esc(pn(id))}</span><b>${v}</b></div>`).join('')}</div></div></section>
   <section><div class="wrap"><h2>سجل الانتقالات</h2><div class="box">${ledger.length?[...new Set(ledger.map(x=>x[0]))].map(x=>`<p class="nt" style="font-weight:700">الجولة ${x}${H(e,x)[3]?' · خصم '+H(e,x)[3]:''}</p>`+ledger.filter(y=>y[0]==x).map(y=>trRow(x,y[1],y[2])).join('')).join(''):'<p class="nt m">ما سوّى ولا انتقال.</p>'}</div></div></section>`;
   v2.innerHTML=h;
@@ -192,7 +209,7 @@ function stats(){
     card('أفضل بطاقة',rec.bchip,rec.bchip?.v+' نقطة',rec.bchip?.d),wins&&card('أكثر واحد كسب الجولة',wins,times(wins.v)),rec.jump?.v>0&&card('أكبر قفزة بالترتيب',rec.jump,'▲ '+rec.jump.v,rec.jump.d)].filter(Boolean).join('');
   const shame=[card('أسوأ جولة بالموسم',rec.low,rec.low?.v+' نقطة','',1),card('أسوأ كابتن',rec.wcap,rec.wcap?.v+' نقطة',rec.wcap?.d,1),card('أسوأ صفقة',rec.wdeal,rec.wdeal&&sgn(rec.wdeal.v),rec.wdeal?.d,1),
     card('أسوأ بطاقة',rec.wchip,rec.wchip?.v+' نقطة',rec.wchip?.d,1),rec.bench?.v>0&&card('أكثر نقاط انحرقت على الدكة',rec.bench,rec.bench.v+' نقطة','',1),rec.hit?.v>0&&card('أكبر خصم بجولة',rec.hit,'-'+rec.hit.v,'',1),
-    losses&&card('أكثر واحد طلع مهزوم',losses,times(losses.v),'',1),dr&&card('أطول سلسلة بدون فوز',dr,dr.v+' جولة','',1),rec.drop?.v<0&&card('أكبر طيحة بالترتيب',rec.drop,'▼ '+(-rec.drop.v),rec.drop.d,1)].filter(Boolean).join('');
+    losses&&card('أكثر واحد طلع مرقعة',losses,times(losses.v),'',1),dr&&card('أطول سلسلة بدون فوز',dr,dr.v+' جولة','',1),rec.drop?.v<0&&card('أكبر طيحة بالترتيب',rec.drop,'▼ '+(-rec.drop.v),rec.drop.d,1)].filter(Boolean).join('');
   // differentials
   const hits=[],tot={};
   fg.forEach(g=>{const c={};ents.forEach(e=>(S.picks[g]?.[e]||[]).forEach(([id])=>c[id]=(c[id]||0)+1));
@@ -223,7 +240,7 @@ function h2h(a,b){
   let wa=0,wb=0,dw=0;const sa={best:null,cap:0,hit:0,bench:0,tr:0,sum:0},sb={best:null,cap:0,hit:0,bench:0,tr:0,sum:0};
   const ca={},cb={};
   gl.forEach(g=>{const na=net(a,g),nb=net(b,g);na>nb?wa++:nb>na?wb++:dw++;
-    [[a,sa,ca],[b,sb,cb]].forEach(([e,s,c])=>{const h=H(e,g),n=h[0]-h[3];s.sum+=n;if(!s.best||n>s.best[1])s.best=[g,n];s.cap+=capPts(g,e);s.hit+=h[3];s.bench+=h[4];s.tr+=h[2];
+    [[a,sa,ca],[b,sb,cb]].forEach(([e,s,c])=>{const h=H(e,g),n=h[0]-h[3];s.sum+=n;if(!s.best||n>s.best[1])s.best=[g,n];s.cap+=capPts(g,e);s.hit+=h[3];s.bench+=h[4];s.tr+=(S.tr[g]?.[e]||[]).length;
       S.picks[g][e].forEach(([id,m])=>{if(m>0)c[id]=(c[id]||0)+pts(g,id)*m})})});
   const ta=H(a,last)[1],tb=H(b,last)[1],gap=ta-tb;
   const diff=[...new Set([...Object.keys(ca),...Object.keys(cb)])].map(id=>[id,(ca[id]||0)-(cb[id]||0)]);
@@ -231,9 +248,9 @@ function h2h(a,b){
   const wc=e=>R.filter(x=>x.champ==e).length,lc=e=>R.filter(x=>x.loser==e).length;
   const cl=e=>chipState(e).filter(c=>!c.used&&S.gws.at(-1)<=c.w[2]).length;
   const rows=[['المجموع',num(ta),num(tb),ta-tb],['المعدل بالجولة',Math.round(sa.sum/gl.length),Math.round(sb.sum/gl.length),sa.sum-sb.sum],['أفضل جولة',`${sa.best[1]} (ج${sa.best[0]})`,`${sb.best[1]} (ج${sb.best[0]})`,sa.best[1]-sb.best[1]],
-    ['نقاط الكباتن',sa.cap,sb.cap,sa.cap-sb.cap],['بطل الجولة',times(wc(a)),times(wc(b)),wc(a)-wc(b)],['مهزوم الجولة',times(lc(a)),times(lc(b)),lc(b)-lc(a)],
+    ['نقاط الكباتن',sa.cap,sb.cap,sa.cap-sb.cap],['بطل الجولة',times(wc(a)),times(wc(b)),wc(a)-wc(b)],['مرقعة الجولة',times(lc(a)),times(lc(b)),lc(b)-lc(a)],
     ['الخصومات',sa.hit,sb.hit,sb.hit-sa.hit],['نقاط الدكة',sa.bench,sb.bench,sb.bench-sa.bench],['الانتقالات',sa.tr,sb.tr,0],['بطاقات متبقية',cl(a),cl(b),0]];
-  const pa=new Set(S.picks[last][a].map(x=>x[0])),pb=new Set(S.picks[last][b].map(x=>x[0]));
+  const pa=new Set(playedXI(last,a)),pb=new Set(playedXI(last,b));
   const com=[...pa].filter(x=>pb.has(x)),oa=[...pa].filter(x=>!pb.has(x)),ob=[...pb].filter(x=>!pa.has(x));
   const pl=l=>l.length?l.map(id=>`<span>${esc(pn(id))} <b>${pts(last,id)}</b></span>`).join(''):'<span class="m">ولا أحد</span>';
   const mx=Math.max(...gl.flatMap(g=>[net(a,g),net(b,g)]),1);
@@ -252,7 +269,7 @@ function h2h(a,b){
    <p class="nt" style="font-weight:700;margin-top:14px">لاعبين جابوا لـ${esc(nick(b))} أكثر</p><div class="top5" style="margin-top:4px">${fb.map(([id,v])=>`<div><span>${esc(pn(id))}</span><b class="pos" dir="ltr">+${-v}</b></div>`).join('')||'<div><span class="m">ولا أحد</span></div>'}</div>
    <p class="hint">نقاط اللاعب للأول ناقص نقاطه للثاني طول الموسم، والكابتن محسوب مضاعف.</p></div></div></section>
   <section><div class="wrap"><h2>كل جولة</h2><div class="box"><div class="lg"><span class="ka">${esc(nick(a))}</span><span class="kb">${esc(nick(b))}</span></div>${gl.map(g=>{const x=net(a,g),y=net(b,g);return `<div class="dl"><span>ج${g}</span><div><div class="bar"><i class="ia${x>y?' bold':''}" style="width:${Math.max(3,Math.round(x/mx*100))}%"></i><b>${x}</b></div><div class="bar"><i class="ib${y>x?' bold':''}" style="width:${Math.max(3,Math.round(y/mx*100))}%"></i><b>${y}</b></div></div></div>`}).join('')}</div></div></section>
-  <section><div class="wrap"><h2>التشكيلتين بالجولة ${last}</h2><div class="box"><p class="nt" style="margin-top:0;font-weight:700">مشتركين (${com.length})</p><div class="pp">${pl(com)}</div>
+  <section><div class="wrap"><h2>الأساسيين بالجولة ${last}</h2><div class="box"><p class="hint" style="margin-top:0">${isFinal(last)?'اللاعبين اللي لعبوا أساسيين بس، بدون الدكة واللي ما لعبوا.':'اللاعبين الأساسيين اللي لعبوا أو باقي لهم مباراة، بدون الدكة واللي ما لعبوا.'}</p><p class="nt" style="margin-top:0;font-weight:700">مشتركين (${com.length})</p><div class="pp">${pl(com)}</div>
    <p class="nt" style="font-weight:700">عند ${esc(nick(a))} بس</p><div class="pp">${pl(oa)}</div>
    <p class="nt" style="font-weight:700">عند ${esc(nick(b))} بس</p><div class="pp">${pl(ob)}</div></div></div></section>`;
   v2.innerHTML=h;
