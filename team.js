@@ -242,8 +242,8 @@ function chipUses(e){
       const nw=pk.filter(([id,m])=>m>0&&!old.has(id));ben=nw.reduce((t,[id,m])=>t+pts(g,id)*m,0);
       txt=nw.length?`${nw.length} لاعبين جدد لعبوا وجابوا ${ben}`:'ولا لاعب جديد لعب'}
     else{const extra=pk.filter(([id,m,f])=>m>(f==1?2:1)&&!(f==2&&pk.find(x=>x[2]==1)?.[1]==0));ben=extra.reduce((t,[id,m,f])=>t+pts(g,id)*(m-(f==1?2:1)),0);
-      txt=c=='2capt'?(()=>{const c1=pk.find(x=>x[2]==1),c2=pk.find(x=>x!==c1&&x[1]>=2)||pk.find(x=>x[2]==2);const d=x=>x?`<bdi>${esc(pn(x[0]))}</bdi> (${pts(g,x[0])*Math.max(x[1],1)}${x[1]==0?'، ما لعب':''})`:'—';
-        return `الأول: ${d(c1)}<br>الثاني: ${d(c2)}<br>${ben>0?`الثاني زاد ${ben}`:'الثاني ما زاد شي'}`})():`المضاعفة زادت ${ben}${extra.length?' من '+extra.length+' لاعبين':''}`}
+      txt=c=='2capt'?(()=>{const l=pk.filter(x=>x[1]>=2||x[2]==1||x[2]==2);const tot=l.reduce((t,x)=>t+pts(g,x[0])*Math.max(x[1],1),0);ben=tot;
+        return `القائدين: ${l.map(x=>`<bdi>${esc(pn(x[0]))}</bdi> (${pts(g,x[0])*Math.max(x[1],1)}${x[1]==0?'، ما لعب':''})`).join(' + ')}<br>جابوا ${tot} نقطة`})():`المضاعفة زادت ${ben}${extra.length?' من '+extra.length+' لاعبين':''}`}
     out.push({c,g,n:net(e,g),ben,txt,champ:RG[g]?.champ==e,loser:RG[g]?.loser==e})});
   return out;
 }
