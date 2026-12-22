@@ -11,11 +11,13 @@ const SC={goal:{1:6,2:6,3:5,4:5},cs:{1:5,2:4,3:1,4:0},gc:{1:-1,2:-1,3:0,4:0},ass
 
 let S,g,timer=0,clock=0,games=[],det={},last=0,err='',seen=null,fresh=new Set(),view={e:0,a:0,b:0},memo={},lastRows=[],lastFeed=[];
 let me=+(localStorage.getItem('rsl_me')||0),ac=null;
+// demo mode (demo.json): replays a finished round's real matches as if live, sped up, in waves
+let demo=null,raw={};
 const esc=T.esc,nick=T.nick,pn=T.pn,pteam=T.pteam,ppos=T.ppos;
 const tidOf={};
 const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/ø/g,'o').replace(/ł/g,'l').replace(/[^a-z ]/g,' ').replace(/\b(al|el|bin|ibn)\b/g,' ').replace(/\s+/g,' ').trim();
 
-function fixtures(){return (S.fx?.[g]||[]).map(([h,a,ko,st,dn])=>({h,a,ko,st,dn,game:games.find(x=>tidOf[x.homeCompetitor.id]==h&&tidOf[x.awayCompetitor.id]==a)}))}
+function fixtures(){return (S.fx?.[g]||[]).map(([h,a,ko,st,dn])=>({h,a,ko,st,dn:demo?false:dn,game:games.find(x=>tidOf[x.homeCompetitor.id]==h&&tidOf[x.awayCompetitor.id]==a)}))}
 
 // match a fantasy player to a 365 squad member of the same club
 function member(pid,gm,d){
@@ -44,7 +46,7 @@ const stat=(lm,re)=>{const s=lm?.stats?.find(x=>re.test(x.name));return s?parseF
 function est(pid){
   const t=pteam(pid),fs=fixtures().filter(f=>f.h==t||f.a==t),off=S.pts[g]?.[pid]??0,om=S.mins[g]?.[pid]>0;
   if(!fs.length)return {st:'none',p:0,ev:[]};
-  if(T.isFinal(g)||S.done?.[g]?.includes(t)||fs.every(f=>f.dn))return {st:om?'done':'dnp',p:off,ev:[],off:1};
+  if(!demo&&(T.isFinal(g)||S.done?.[g]?.includes(t)||fs.every(f=>f.dn)))return {st:om?'done':'dnp',p:off,ev:[],off:1};
   const parts=fs.map(f=>f.dn?null:one(pid,f));
   if(parts.some(x=>x&&x.off)||(parts.includes(null)&&parts.some(x=>x&&x.st!='pre')))return {st:parts.some(x=>x?.st=='live')?'live':parts.some(x=>x?.st=='pre')?'pre':om?'done':'dnp',p:off,ev:[],off:1};
   const ok=parts.filter(Boolean),p=ok.reduce((a,x)=>a+x.p,0)+(parts.includes(null)?off:0),ev=ok.flatMap(x=>x.ev),bon=ok.reduce((a,x)=>a+(x.bon||0),0);
@@ -91,7 +93,7 @@ function one(pid,f){
 // live auto-subs as the fantasy site will apply them: a starter whose matches are over without playing makes way
 // for the first bench player (in bench order) who has played, keeping at least 1 GK, 3 DEF, 2 MID, 1 FWD
 function autosub(pl,e){
-  if(T.isFinal(g))return [];
+  if(T.isFinal(g)&&!demo)return [];
   const subs=[],act=()=>pl.filter(x=>x.m>0),cnt=ps=>act().filter(x=>ppos(x.id)==ps).length,MIN={1:1,2:3,3:2,4:1};
   for(const x of pl.slice(0,11)){if(x.m<=0||x.st!='dnp')continue;
     for(const b of pl.slice(11)){if(b.m>0||b.in||!(b.st=='done'||b.st=='live'))continue;
@@ -146,7 +148,7 @@ function strip(rows){
   const owned={};rows.forEach(r=>r.pl.forEach(x=>{if(x.m>0)owned[pteam(x.id)]=(owned[pteam(x.id)]||new Set()).add(x.id)}));
   return `<div class="mx">${fixtures().sort((a,b)=>a.ko.localeCompare(b.ko)).map(f=>{const gm=f.game,lv=gm?.statusGroup==3,dn=f.dn||gm?.statusGroup==4;
     const sc=gm&&gm.statusGroup>=3?`${gm.homeCompetitor.score} - ${gm.awayCompetitor.score}`:'–';const n=(owned[f.h]?.size||0)+(owned[f.a]?.size||0);
-    return `<div class="mc${lv?' on':''}"><div class="mt">${badge(f.h)}<b>${sc}</b>${badge(f.a)}</div><div class="ms">${lv?`<i class="pulse"></i>${esc(gm.gameTimeDisplay||'')}`:dn?'انتهت':esc(when(f.ko))}</div>${n?`<div class="mo">${n} من لاعبيكم</div>`:''}</div>`}).join('')}</div>`;
+    return `<div class="mc${lv?' on':''}"><div class="mt">${badge(f.h)}<b>${sc}</b>${badge(f.a)}</div><div class="ms">${lv?`<i class="pulse"></i><bdi dir="ltr">${esc(gm.gameTimeDisplay||'')}</bdi>`:dn?'انتهت':demo&&gm?`تبدأ بعد ${gm._in} د`:esc(when(f.ko))}</div>${n?`<div class="mo">${n} من لاعبيكم</div>`:''}</div>`}).join('')}</div>`;
 }
 
 // 1. my team: sound and vibration when one of my players does something
@@ -194,7 +196,7 @@ function render(){
   if(view.e)return team(rows,fd);
   const nets=rows.map(r=>r.net),hi=Math.max(...nets),lo=Math.min(...nets);
   const anyLive=fixtures().some(f=>f.game?.statusGroup==3);
-  let h=head(anyLive?'المباريات شغالة':allDone?(T.isFinal(g)?'الجولة انتهت ونقاطها رسمية':'المباريات خلصت، النقاط تنتظر اعتماد موقع الفانتزي'):'ما فيه مباراة شغالة الحين')+`<div class="wrap pull">${strip(rows)}`;
+  let h=head(anyLive?'المباريات شغالة':allDone?(T.isFinal(g)&&!demo?'الجولة انتهت ونقاطها رسمية':'المباريات خلصت، النقاط تنتظر اعتماد موقع الفانتزي'):'ما فيه مباراة شغالة الحين')+`<div class="wrap pull">${strip(rows)}`;
   const nw=fd.filter(x=>fresh.has(x.key)),mx=me&&nw.find(x=>x.ow.some(o=>o.e==me&&o.m>0&&o.d)),mine=mx&&alertMine(mx);
   if(mine)h+=mine;else if(nw[0])h+=`<div class="toast">${item(nw[0],1)}</div>`;
   h+=`<div class="mybar"><label>فريقي <select id="me"><option value="0">—</option>${rows.map(r=>`<option value="${r.e}"${r.e==me?' selected':''}>${esc(nick(r.e))}</option>`).join('')}</select></label><button type="button" id="snd" aria-pressed="${localStorage.getItem('rsl_snd')=='1'}">${localStorage.getItem('rsl_snd')=='1'?'🔔 الصوت شغال':'🔕 شغّل الصوت'}</button><button type="button" id="shot">📸 صورة للقروب</button></div>`;
@@ -204,11 +206,11 @@ function render(){
    <p class="hint">✓ لعبوا · ▶ يلعبون الحين · ⏳ باقي لهم. ↑ دخل من الدكة · 🔥 نقاط انحرقت على الدكة. النقاط تقديرية للمباريات اللي ما اعتمدها موقع الفانتزي، والبونص متوقع من تقييم اللاعبين. اضغط على أي اسم تشوف تشكيلته لايف.</p></div></div>`;
   h+=`<section><div class="wrap"><h2>الأخبار العاجلة</h2>${fd.length?`<div class="box fd">${fd.map(x=>item(x)).join('')}</div>`:'<div class="box"><p class="nt m" style="margin:0">للحين ما صار شي يخص لاعبينكم.</p></div>'}</div></section>`;
   h+=duel(rows);
-  if(allDone&&S.next&&S.fx?.[S.next]?.length){const nf=[...S.fx[S.next]].sort((a,b)=>a[2].localeCompare(b[2]));
+  if(allDone&&!demo&&S.next&&S.fx?.[S.next]?.length){const nf=[...S.fx[S.next]].sort((a,b)=>a[2].localeCompare(b[2]));
     h+=`<section><div class="wrap"><h2>الجولة ${S.next} الجاية</h2><div class="box"><p class="nt" style="margin-top:0">أول مباراة ${esc(when(nf[0][2]))}، وتبدأ الصفحة تتحدث لحالها أول ما تنطلق.</p><div class="nx">${nf.map(([h,a,ko])=>`<div>${badge(h)}<span>${esc(when(ko))}</span>${badge(a)}</div>`).join('')}</div></div></div></section>`}
   T.v2.innerHTML=h;fresh.clear();
 }
-function head(sub){return `<div class="vh"><div class="wrap"><h1>لايف · الجولة ${g}</h1><p class="sub">${esc(sub)} · <span id="ago">آخر تحديث ${ago()}</span>${err=='gh'?` · <span style="color:#ffb4c4">هذي الصفحة ما تقدر توصل لنتايج المباريات، اللايف يشتغل على </span><a class="lk" href="https://sultanalrashidi.github.io/yelo-fantasy/#live" target="_blank" rel="noopener">رابط GitHub</a>`:err?` · <span style="color:#ffb4c4">${esc(err)}</span>`:''}</p></div></div>`}
+function head(sub){return `<div class="vh"><div class="wrap"><h1>لايف · الجولة ${demo?demo.label:g}${demo?' <span class="demo">تجريبي</span>':''}</h1>${demo?`<p class="sub demob">🧪 تجربة: إعادة لمباريات الجولة ${demo.gw} الحقيقية بسرعة ×${demo.speed}، على ثلاث دفعات، وتعيد من أول كل ساعة.</p>`:''}<p class="sub">${esc(sub)} · <span id="ago">آخر تحديث ${ago()}</span>${err=='gh'?` · <span style="color:#ffb4c4">هذي الصفحة ما تقدر توصل لنتايج المباريات، اللايف يشتغل على </span><a class="lk" href="https://sultanalrashidi.github.io/yelo-fantasy/#live" target="_blank" rel="noopener">رابط GitHub</a>`:err?` · <span style="color:#ffb4c4">${esc(err)}</span>`:''}</p></div></div>`}
 function item(x,big){
   const lbl={goal:'⚽ هدف',assist:'🅰️ أسيست',og:'🙈 هدف بالخطأ',red:'🟥 طرد',yellow:'🟨 إنذار',penmiss:'❌ ضيّع بلنتي'}[x.k];
   const vs=`${short(tidOf[x.gm.homeCompetitor.id])} ${x.gm.homeCompetitor.score}-${x.gm.awayCompetitor.score} ${short(tidOf[x.gm.awayCompetitor.id])}`;
@@ -246,7 +248,27 @@ function team(rows,fd){
    ${mine.length?`<div class="box fd" style="margin-top:12px">${mine.map(x=>item(x)).join('')}</div>`:''}</div>`;
 }
 
+function demoTick(){
+  const ids=Object.keys(raw).sort((a,b)=>raw[a].startTime.localeCompare(raw[b].startTime)),per=Math.ceil(ids.length/3);
+  const el=(Date.now()-Date.parse(demo.start))/60000*demo.speed,cyc=60*demo.speed;
+  const t0=((el%cyc)+cyc)%cyc;games=[];det={};
+  ids.forEach((id,i)=>{const r=raw[id],w=Math.floor(i/per),m=t0-w*20*demo.speed;
+    // m: simulated minutes since kick-off; 45-60 is half time
+    const dm=m<=0?0:m<45?m:m<60?45:Math.min(90,m-15),st=m<=0?2:m<105?3:4,frac=dm/90;
+    const evs=(r.events||[]).filter(x=>x.gameTime<=dm||st==4);
+    const sc=c=>evs.filter(x=>/goal/i.test(x.eventType?.name)&&x.competitorId==c.id).length;
+    const comp=c=>({...c,score:st==2?-1:sc(c),lineups:c.lineups&&{...c.lineups,members:(c.lineups.members||[]).map(mb=>{const mins=parseFloat(String(mb.stats?.find(x=>/^Minutes$/i.test(x.name))?.value||0));
+      const nm=st==4?mins:mb.status==1?Math.min(mins,dm):Math.max(0,Math.min(mins,dm-(90-mins)));
+      return {...mb,stats:(mb.stats||[]).map(x=>/^Minutes$/i.test(x.name)?{...x,value:nm+"'"}:/^\d+(\.\d+)?$|^\d+\//.test(String(x.value))&&st!=4?{...x,value:String(Math.floor(parseFloat(String(x.value))*frac))}:x)}})}});
+    const d={...r,statusGroup:st,gameTime:dm,gameTimeDisplay:st==2?'':st==4?'':m>=45&&m<60?'استراحة':Math.floor(dm)+"'",events:evs,homeCompetitor:comp(r.homeCompetitor),awayCompetitor:comp(r.awayCompetitor),_bm:null,_in:m<=0?Math.ceil(-m/demo.speed):0};
+    games.push(d);if(st>2)det[id]=d});
+  last=Date.now();render();clearTimeout(timer);timer=setTimeout(demoTick,4000);
+}
 async function poll(){
+  if(demo===null){try{const r=await fetch('demo.json',{cache:'no-cache'});const c=r.ok?await r.json():null;demo=c&&c.on?c:false}catch(e){demo=false}
+    if(demo){g=demo.gw;await Promise.all(demo.games.map(async id=>{try{const x=await fetch(`${API}game/?${Q}&gameId=${id}`,{cache:'no-store'});if(x.ok)raw[id]=(await x.json()).game}catch(e){}}));
+      if(!Object.keys(raw).length){demo=false;g=S.cur||S.gws.at(-1)}}}
+  if(demo)return demoTick();
   try{
     const r=await fetch(`${API}games/current/?${Q}&competitions=649`,{cache:'no-store'});if(!r.ok)throw 0;
     games=(await r.json()).games||[];err='';
@@ -259,7 +281,7 @@ async function poll(){
 }
 
 window.RSLlive={
-  start(e){S=T.S;g=S.cur||S.gws.at(-1);T.setTab('t6');
+  start(e){S=T.S;g=demo?demo.gw:(S.cur||S.gws.at(-1));T.setTab('t6');
     for(const [k,v] of Object.entries(T365)){const t=Object.entries(S.teams).find(([,x])=>x[1]==v);if(t)tidOf[k]=+t[0]}
     view.e=e||0;
     if(last&&Date.now()-last<14000){render();clearTimeout(timer);timer=setTimeout(poll,15000-(Date.now()-last))}else{T.v2.innerHTML=head('جاري التحميل');poll()}

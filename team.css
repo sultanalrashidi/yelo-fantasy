@@ -214,3 +214,5 @@ body.v2 #v2{display:block}
 .uqb{margin:0 0 6px;font-weight:800;font-size:15px;color:#b45309}
 @media (prefers-color-scheme:dark){.uqb{color:#fbbf24}}
 .pl .bn{position:absolute;top:30px;inset-inline-start:calc(50% + 10px);background:#f59e0b;color:#111;font:800 10px/16px var(--ar);padding:0 4px;border-radius:6px}
+.vh h1 .demo{font:800 14px/1 var(--ar);background:#f59e0b;color:#111;border-radius:8px;padding:4px 8px;vertical-align:8px}
+.demob{display:block;margin-bottom:6px!important;color:#fde68a!important}
