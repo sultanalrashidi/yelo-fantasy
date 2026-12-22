@@ -18,7 +18,7 @@ let S=null;
 const v2=document.createElement('div');v2.id='v2';
 document.querySelector('footer').before(v2);
 const tabs=document.createElement('nav');tabs.className='tabs';tabs.setAttribute('aria-label','الصفحات');
-tabs.innerHTML=`<a id="t1" href="#gw${latest}">الجولة</a><a id="t2" href="#moves">التحديثات</a><a id="t3" href="#team">الفرق</a><a id="t4" href="#h2h">مواجهة</a><a id="t5" href="#stats">الأرقام</a>`;
+tabs.innerHTML=`<a id="t1" href="#gw${latest}">الجولة</a><a id="t2" href="#moves">التحديثات</a><a id="t3" href="#team">الفرق</a><a id="t4" href="#h2h">مواجهة</a><a id="t5" href="#stats">الأرقام</a><a id="t6" href="#live" class="lv">لايف</a>`;
 document.querySelector('.top .wrap').prepend(tabs);
 const setTab=id=>tabs.querySelectorAll('a').forEach(a=>a.id===id?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 
@@ -298,13 +298,17 @@ function h2h(a,b){
   v2.querySelector('#sa').onchange=go;v2.querySelector('#sb').onchange=go;
 }
 
+// shared with live.js
+window.RSL={load,get S(){return S},D,R,RG,v2,setTab,esc,nick,pn,pteam,ppos,kit,order,isFinal,H,lnk,times,num,chipName};
+
 let busy=0;
 async function route(){
   const h=location.hash;let m;
-  if((m=h.match(/^#moves(?:-gw(\d+))?$/))||(m=h.match(/^#team(?:-(\d+))?(?:-gw(\d+))?$/))||(m=h.match(/^#h2h(?:-(\d+))?(?:-(\d+))?$/))||(m=h.match(/^#stats$/))){
+  window.RSLlive?.stop();
+  if((m=h.match(/^#moves(?:-gw(\d+))?$/))||(m=h.match(/^#team(?:-(\d+))?(?:-gw(\d+))?$/))||(m=h.match(/^#h2h(?:-(\d+))?(?:-(\d+))?$/))||(m=h.match(/^#stats$/))||(m=h.match(/^#live(?:-(\d+))?(?:-(\d+))?$/))){
     document.body.classList.add('v2');
     const t=++busy;if(!(await load())||t!==busy)return;
-    if(h.startsWith('#moves'))moves(+m[1]);else if(h.startsWith('#h2h'))h2h(+m[1],+m[2]);else if(h=='#stats')stats();else team(+m[1],+m[2]);
+    if(h.startsWith('#moves'))moves(+m[1]);else if(h.startsWith('#h2h'))h2h(+m[1],+m[2]);else if(h=='#stats')stats();else if(h.startsWith('#live'))window.RSLlive?.start(+m[1]||0,+m[2]||0);else team(+m[1],+m[2]);
     scrollTo(0,0);
   }else{document.body.classList.remove('v2');setTab('t1')}
 }

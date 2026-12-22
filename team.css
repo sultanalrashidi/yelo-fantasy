@@ -150,3 +150,54 @@ body.v2 #v2{display:block}
 .chp .cu em{display:inline-block;font-style:normal;font-size:11px;font-weight:700;border-radius:6px;padding:0 6px;margin-top:4px}
 .chp .cu em.w{background:var(--snap);color:#0b0626}.chp .cu em.l{background:var(--red);color:#fff}
 .box .chp tbody th{width:22%;vertical-align:top;padding-top:11px}
+.tabs{overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs a{flex:1 0 auto;padding:11px 9px}
+.tabs a.lv::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);margin-inline-end:5px;vertical-align:2px}
+.sh.xs{width:30px;height:30px;font-size:10px;border-width:2px;box-shadow:none;display:inline-grid}
+.mx{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0 6px}
+.mx::-webkit-scrollbar{display:none}
+.mc{flex:none;min-width:128px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px;box-shadow:0 10px 26px rgba(20,8,70,.14);text-align:center}
+.mc.on{border-color:var(--red);box-shadow:0 0 0 2px color-mix(in srgb,var(--red) 35%,transparent),0 10px 26px rgba(20,8,70,.14)}
+.mt{display:flex;align-items:center;justify-content:center;gap:8px;direction:ltr}
+.mt b{font:900 20px/1 var(--hd);font-variant-numeric:tabular-nums}
+.ms{font-size:12px;color:var(--mute);margin-top:6px;font-weight:600}
+.mc.on .ms{color:var(--red)}
+.mo{font-size:11px;font-weight:700;margin-top:4px;color:var(--ink);background:var(--soft);border-radius:6px;padding:1px 6px;display:inline-block}
+.pulse{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-inline-end:5px;animation:pl 1.2s infinite}
+@keyframes pl{50%{opacity:.25}}
+.toast{position:sticky;top:120px;z-index:4;margin:10px 0;background:var(--card);border:2px solid var(--snap);border-radius:16px;padding:4px 12px;box-shadow:0 14px 34px rgba(20,8,70,.22);animation:tin .4s}
+@keyframes tin{from{transform:translateY(-10px);opacity:0}}
+.lt{margin-top:12px;padding:0;overflow:hidden}
+.lt table{box-shadow:none;border-radius:0}
+.lt tr[data-e]{cursor:pointer}
+.lt .who em{font-style:normal;font-size:11px;font-weight:700;border-radius:6px;padding:0 6px;vertical-align:2px}
+.lt .who em.w{background:var(--snap);color:#0b0626}.lt .who em.l{background:var(--red);color:#fff}
+.lt td.big{font:900 20px/1 var(--hd)}
+.lt td.big small{display:block;font:600 11px/1.4 var(--ar);color:var(--red)}
+.lt .hint{padding:0 14px 12px}
+.fd{padding:4px 14px}
+.fi{padding:11px 0;border-top:1px solid var(--line)}
+.fi:first-child{border-top:0}
+.fi.new{animation:fl 2.5s}
+@keyframes fl{0%,40%{background:color-mix(in srgb,var(--snap) 30%,transparent)}}
+.fh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
+.fk{font-weight:800;font-size:14px}
+.fp{font-weight:800;font-size:16px}
+.fm{font-size:12px;color:var(--mute);margin-inline-start:auto}
+.fo{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.fo span{font-size:13px;font-weight:700;border-radius:8px;padding:2px 8px;background:var(--soft)}
+.fo span.u{background:color-mix(in srgb,var(--up) 18%,transparent);color:var(--up)}
+.fo span.dn{background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red)}
+.fo span.b{color:var(--mute)}
+.fj{margin:6px 0 0;font-size:14px;font-weight:600}
+.vsl{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}
+.vsl select{width:100%;font:700 15px/1 var(--ar);height:42px;border-radius:12px;padding:0 10px;border:1px solid var(--line);background:var(--soft);color:var(--ink)}
+.vsl span{color:var(--mute);font-weight:700}
+.vsb{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin-top:12px;text-align:center}
+.vsb small{display:block;color:var(--mute);font-size:13px}.vsb b{font:900 32px/1.1 var(--hd)}
+.vd{font-size:13px;font-weight:700;background:var(--soft);border-radius:10px;padding:6px 10px}
+.pl .sb.st{inset-inline-end:calc(50% + 12px);font-size:11px;background:#555}
+.pl .sb.st.live{background:var(--red)}.pl .sb.st.done{background:var(--up)}.pl .sb.st.pre,.pl .sb.st.bench{background:#8a84a8}.pl .sb.st.dnp{background:#333}
+.pp i{font-style:normal;color:var(--mute);font-size:11px}
+.nx{display:grid;gap:8px;margin-top:10px}.nx div{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;font-size:13px;font-weight:600;text-align:center;direction:ltr}
