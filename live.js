@@ -148,7 +148,8 @@ function strip(rows){
   const owned={};rows.forEach(r=>r.pl.forEach(x=>{if(x.m>0)owned[pteam(x.id)]=(owned[pteam(x.id)]||new Set()).add(x.id)}));
   return `<div class="mx">${fixtures().sort((a,b)=>a.ko.localeCompare(b.ko)).map(f=>{const gm=f.game,lv=gm?.statusGroup==3,dn=f.dn||gm?.statusGroup==4;
     const sc=gm&&gm.statusGroup>=3?`${gm.homeCompetitor.score} - ${gm.awayCompetitor.score}`:'–';const n=(owned[f.h]?.size||0)+(owned[f.a]?.size||0);
-    return `<div class="mc${lv?' on':''}"><div class="mt">${badge(f.h)}<b>${sc}</b>${badge(f.a)}</div><div class="ms">${lv?`<i class="pulse"></i><bdi dir="ltr">${esc(gm.gameTimeDisplay||'')}</bdi>`:dn?'انتهت':demo&&gm?`تبدأ بعد ${gm._in} د`:esc(when(f.ko))}</div>${n?`<div class="mo">${n} من لاعبيكم</div>`:''}</div>`}).join('')}</div>`;
+    const k=f.h+'-'+f.a;
+    return `<div class="mc${lv?' on':''}${view.mx==k?' sel':''}" data-k="${k}" role="button" tabindex="0" aria-expanded="${view.mx==k}"><div class="mt">${badge(f.h)}<b>${sc}</b>${badge(f.a)}</div><div class="ms">${lv?`<i class="pulse"></i><bdi dir="ltr">${esc(gm.gameTimeDisplay||'')}</bdi>`:dn?'انتهت':demo&&gm?`تبدأ بعد ${gm._in} د`:esc(when(f.ko))}</div>${n?`<div class="mo">${n} من لاعبيكم</div>`:''}</div>`}).join('')}</div>`;
 }
 
 // 1. my team: sound and vibration when one of my players does something
@@ -196,7 +197,7 @@ function render(){
   if(view.e)return team(rows,fd);
   const nets=rows.map(r=>r.net),hi=Math.max(...nets),lo=Math.min(...nets);
   const anyLive=fixtures().some(f=>f.game?.statusGroup==3);
-  let h=head(anyLive?'المباريات شغالة':allDone?(T.isFinal(g)&&!demo?'الجولة انتهت ونقاطها رسمية':'المباريات خلصت، النقاط تنتظر اعتماد موقع الفانتزي'):'ما فيه مباراة شغالة الحين')+`<div class="wrap pull">${strip(rows)}`;
+  let h=head(anyLive?'المباريات شغالة':allDone?(T.isFinal(g)&&!demo?'الجولة انتهت ونقاطها رسمية':'المباريات خلصت، النقاط تنتظر اعتماد موقع الفانتزي'):'ما فيه مباراة شغالة الحين')+`<div class="wrap pull">${strip(rows)}${mxPanel(rows)}`;
   const nw=fd.filter(x=>fresh.has(x.key)),mx=me&&nw.find(x=>x.ow.some(o=>o.e==me&&o.m>0&&o.d)),mine=mx&&alertMine(mx);
   if(mine)h+=mine;else if(nw[0])h+=`<div class="toast">${item(nw[0],1)}</div>`;
   h+=`<div class="mybar"><label>فريقي <select id="me"><option value="0">—</option>${rows.map(r=>`<option value="${r.e}"${r.e==me?' selected':''}>${esc(nick(r.e))}</option>`).join('')}</select></label><button type="button" id="snd" aria-pressed="${localStorage.getItem('rsl_snd')=='1'}">${localStorage.getItem('rsl_snd')=='1'?'🔔 الصوت شغال':'🔕 شغّل الصوت'}</button><button type="button" id="shot">📸 صورة للقروب</button></div>`;
@@ -209,6 +210,14 @@ function render(){
   if(allDone&&!demo&&S.next&&S.fx?.[S.next]?.length){const nf=[...S.fx[S.next]].sort((a,b)=>a[2].localeCompare(b[2]));
     h+=`<section><div class="wrap"><h2>الجولة ${S.next} الجاية</h2><div class="box"><p class="nt" style="margin-top:0">أول مباراة ${esc(when(nf[0][2]))}، وتبدأ الصفحة تتحدث لحالها أول ما تنطلق.</p><div class="nx">${nf.map(([h,a,ko])=>`<div>${badge(h)}<span>${esc(when(ko))}</span>${badge(a)}</div>`).join('')}</div></div></div></section>`}
   T.v2.innerHTML=h;fresh.clear();
+}
+// players of one match that someone in the league owns, opened by tapping the match
+function mxPanel(rows){
+  if(!view.mx)return '';const [h,a]=view.mx.split('-').map(Number),f=fixtures().find(x=>x.h==h&&x.a==a);if(!f)return '';
+  const by={};rows.forEach(r=>r.pl.forEach(x=>{const t=pteam(x.id);if(t!=h&&t!=a)return;(by[x.id]=by[x.id]||{id:x.id,p:x.p,st:x.st,t,o:[]}).o.push({e:r.e,m:x.m})}));
+  const l=Object.values(by).sort((p,q)=>q.p-p.p||q.o.length-p.o.length);
+  return `<div class="box mp"><div class="mph">${badge(h)}<b>${esc(short(h))} ضد ${esc(short(a))}</b>${badge(a)}<button type="button" class="x" data-close="1" aria-label="إغلاق">✕</button></div>
+   ${l.length?l.map(x=>`<div class="mpr"><div class="mpn">${badge(x.t)}<bdi>${esc(pn(x.id))}</bdi><span class="m">${ST[x.st]?.[0]||''}</span><b>${x.p}</b></div><div class="fo">${x.o.map(o=>`<span class="${o.m==0?'b':o.m>=2?'u':''}">${esc(nick(o.e))}${o.m>=2?' (C)':o.m==0?' (دكة)':''}</span>`).join('')}</div></div>`).join(''):'<p class="nt m" style="margin:0">محد عنده لاعبين من هالمباراة.</p>'}</div>`;
 }
 function head(sub){return `<div class="vh"><div class="wrap"><h1>لايف · الجولة ${demo?demo.label:g}${demo?' <span class="demo">تجريبي</span>':''}</h1>${demo?`<p class="sub demob">🧪 تجربة: إعادة لمباريات الجولة ${demo.gw} الحقيقية بسرعة ×${demo.speed}، على ثلاث دفعات، وتعيد من أول كل ساعة.</p>`:''}<p class="sub">${esc(sub)} · <span id="ago">آخر تحديث ${ago()}</span>${err=='gh'?` · <span style="color:#ffb4c4">هذي الصفحة ما تقدر توصل لنتايج المباريات، اللايف يشتغل على </span><a class="lk" href="https://sultanalrashidi.github.io/yelo-fantasy/#live" target="_blank" rel="noopener">رابط GitHub</a>`:err?` · <span style="color:#ffb4c4">${esc(err)}</span>`:''}</p></div></div>`}
 function item(x,big){
@@ -256,8 +265,8 @@ function demoTick(){
     // m: simulated minutes since kick-off; 45-60 is half time
     const dm=m<=0?0:m<45?m:m<60?45:Math.min(90,m-15),st=m<=0?2:m<105?3:4,frac=dm/90;
     const evs=(r.events||[]).filter(x=>x.gameTime<=dm||st==4);
-    const sc=c=>evs.filter(x=>/goal/i.test(x.eventType?.name)&&x.competitorId==c.id).length;
-    const comp=c=>({...c,score:st==2?-1:sc(c),lineups:c.lineups&&{...c.lineups,members:(c.lineups.members||[]).map(mb=>{const mins=parseFloat(String(mb.stats?.find(x=>/^Minutes$/i.test(x.name))?.value||0));
+    const og=x=>/own/i.test((x.eventType?.subTypeName||'')+x.eventType?.name),sc=c=>evs.filter(x=>/goal/i.test(x.eventType?.name)&&(og(x)?x.competitorId!=c.id:x.competitorId==c.id)).length;
+    const comp=c=>({...c,score:st==2?-1:st==4?c.score:Math.min(c.score,sc(c)),lineups:c.lineups&&{...c.lineups,members:(c.lineups.members||[]).map(mb=>{const mins=parseFloat(String(mb.stats?.find(x=>/^Minutes$/i.test(x.name))?.value||0));
       const nm=st==4?mins:mb.status==1?Math.min(mins,dm):Math.max(0,Math.min(mins,dm-(90-mins)));
       return {...mb,stats:(mb.stats||[]).map(x=>/^Minutes$/i.test(x.name)?{...x,value:nm+"'"}:/^\d+(\.\d+)?$|^\d+\//.test(String(x.value))&&st!=4?{...x,value:String(Math.floor(parseFloat(String(x.value))*frac))}:x)}})}});
     const d={...r,statusGroup:st,gameTime:dm,gameTimeDisplay:st==2?'':st==4?'':m>=45&&m<60?'استراحة':Math.floor(dm)+"'",events:evs,homeCompetitor:comp(r.homeCompetitor),awayCompetitor:comp(r.awayCompetitor),_bm:null,_in:m<=0?Math.ceil(-m/demo.speed):0};
@@ -291,7 +300,10 @@ window.RSLlive={
   est:id=>est(id),
   replay(){seen=new Set();render()}
 };
-T.v2.addEventListener('click',ev=>{const tr=ev.target.closest('.lt tr[data-e]');if(tr)location.hash='#live-'+tr.dataset.e});
+T.v2.addEventListener('click',ev=>{const tr=ev.target.closest('.lt tr[data-e]');if(tr)location.hash='#live-'+tr.dataset.e;
+  const mc=ev.target.closest('.mc[data-k]');if(mc){view.mx=view.mx==mc.dataset.k?'':mc.dataset.k;render()}
+  if(ev.target.closest('[data-close]')){view.mx='';render()}});
+T.v2.addEventListener('keydown',ev=>{const mc=ev.target.closest?.('.mc[data-k]');if(mc&&(ev.key=='Enter'||ev.key==' ')){ev.preventDefault();mc.click()}});
 T.v2.addEventListener('change',ev=>{if(ev.target.id=='la'||ev.target.id=='lb'){view[ev.target.id=='la'?'a':'b']=+ev.target.value;render()}
   if(ev.target.id=='me'){me=+ev.target.value;localStorage.setItem('rsl_me',me);audio();render()}});
 T.v2.addEventListener('click',ev=>{
