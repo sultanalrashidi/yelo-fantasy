@@ -18,7 +18,7 @@ let S=null;
 const v2=document.createElement('div');v2.id='v2';
 document.querySelector('footer').before(v2);
 const tabs=document.createElement('nav');tabs.className='tabs';tabs.setAttribute('aria-label','الصفحات');
-tabs.innerHTML=`<a id="t1" href="#gw${latest}">الجولة</a><a id="t2" href="#moves">التحديثات</a><a id="t3" href="#team">الفرق</a><a id="t4" href="#h2h">مواجهة</a><a id="t5" href="#stats">الأرقام</a><a id="t6" href="#live" class="lv">لايف</a>`;
+tabs.innerHTML=`<a id="t1" href="#gw${latest}">الجولة</a><a id="t2" href="#moves">التحديثات</a><a id="t6" href="#live" class="lv">لايف</a><a id="t3" href="#team">الفرق</a><a id="t4" href="#h2h">مواجهة</a><a id="t5" href="#stats">الأرقام</a>`;
 document.querySelector('.top .wrap').prepend(tabs);
 const setTab=id=>tabs.querySelectorAll('a').forEach(a=>a.id===id?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 
