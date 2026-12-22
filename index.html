@@ -89,7 +89,7 @@ td.n{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
 
 <style>
 .chart{background:var(--card);border-radius:18px;padding:12px 8px 8px;box-shadow:0 0 0 1px var(--line)}
-.chart svg{display:block;width:100%;height:300px}
+.chart svg{display:block;width:100%;height:300px;direction:ltr}
 .chart text{font:13px var(--ar);fill:var(--mute)}
 .lgd{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 10px 4px;font-size:13px;font-weight:500}
 .lgd i{display:inline-block;width:10px;height:10px;border-radius:5px;margin-inline-end:5px;vertical-align:middle}
@@ -170,13 +170,13 @@ const svg=document.getElementById('svg');
 function draw(){
   const W=svg.clientWidth||600,H=300,pl=40,pr=26,pt=14,pb=26;
   const upto=R.filter(r=>r.gw<=cur);const n=upto.length;const maxR=Math.max(...upto.flatMap(r=>r.managers.map(m=>m.rank)),2);
-  const x=i=>n<2?W/2:pr+(W-pl-pr)*(i/(n-1));
+  const x=i=>n<2?W/2:pl+(W-pl-pr)*(i/(n-1));
   const y=k=>pt+(H-pt-pb)*((k-1)/(maxR-1));
   let g='';
-  for(let k=1;k<=maxR;k++)g+=`<line x1="${pr}" x2="${W-pl+6}" y1="${y(k)}" y2="${y(k)}" stroke="var(--line)"/><text x="${W-pl+10}" y="${y(k)+4}" text-anchor="start">${k}</text>`;
+  for(let k=1;k<=maxR;k++)g+=`<line x1="${pl-6}" x2="${W-pr}" y1="${y(k)}" y2="${y(k)}" stroke="var(--line)"/><text x="${pl-12}" y="${y(k)+4}" text-anchor="end">${k}</text>`;
   const step=Math.ceil(n/8);
-  upto.forEach((r,i)=>{if(i%step===(n-1)%step)g+=`<text x="${x(n-1-i)}" y="${H-6}" text-anchor="middle">ج${r.gw}</text>`});
-  ents.forEach(e=>{const pts=upto.map((r,i)=>{const m=r.managers.find(m=>m.entry==e);return m?[x(n-1-i),y(m.rank)]:null}).filter(Boolean);if(!pts.length)return;
+  upto.forEach((r,i)=>{if(i%step===(n-1)%step)g+=`<text x="${x(i)}" y="${H-6}" text-anchor="middle">ج${r.gw}</text>`});
+  ents.forEach(e=>{const pts=upto.map((r,i)=>{const m=r.managers.find(m=>m.entry==e);return m?[x(i),y(m.rank)]:null}).filter(Boolean);if(!pts.length)return;
     g+=`<polyline fill="none" stroke="${col(e)}" stroke-width="2.5" stroke-linejoin="round" points="${pts.map(p=>p.join(',')).join(' ')}"/>`;
     const last=pts[pts.length-1];g+=`<circle cx="${last[0]}" cy="${last[1]}" r="4" fill="${col(e)}"/>`});
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=g;
