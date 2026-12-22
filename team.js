@@ -217,13 +217,13 @@ function stats(){
     ents.forEach(e=>(S.picks[g]?.[e]||[]).forEach(([id,m])=>{if(m>0&&c[id]==1){const v=pts(g,id)*m;hits.push({e,g,id,v,m,r:rk.indexOf(e)+1,n:rk.length});const t=tot[e]=tot[e]||{v:0,n:0,pl:{}};t.v+=v;t.n++;t.pl[id]=(t.pl[id]||0)+v}}))});
   hits.sort((a,b)=>b.v-a.v);
   const tl=ents.map(e=>({e,...(tot[e]||{v:0,n:0,pl:{}})})).sort((a,b)=>b.v-a.v);const tmx=Math.max(...tl.map(x=>x.v),1);
-  let h=`<div class="vh"><div class="wrap"><h1>أرقام الموسم</h1><p class="sub">البطاقات المتبقية، والفلتات والخبصات، واللاعبين اللي محد عنده إلا واحد</p></div></div>
+  let h=`<div class="vh"><div class="wrap"><h1>أرقام الموسم</h1><p class="sub">البطاقات المتبقية، والفلتات وسواد الوجه، واللاعبين اللي محد عنده إلا واحد</p></div></div>
   <div class="wrap pull"><div class="box"><h2 class="bh">البطاقات المتبقية</h2>
    ${stop?`<p class="hint" style="margin-top:0">بطاقات النص الأول تنتهي بعد الجولة ${stop}${stop-L>0?`، يعني باقي ${stop-L==1?'جولة وحدة':stop-L==2?'جولتين':(stop-L)+' جولات'} وتحترق اللي ما انلعبت`:''}.${nxt.length?` بطاقات جديدة تنفتح من الجولة ${Math.min(...nxt)}.`:''}</p>`:''}
    ${crows.map(({e,cs,left})=>`<div class="cr"><div class="mh"><a href="#team-${e}">${esc(nick(e))}</a><span class="rk">${left?'باقي له '+left:'خلّص بطاقاته'}</span></div><div class="cg">${cs.map(c=>`<span class="${c.used?'u':'a'}">${esc(chipName(c.n))}<i>${c.used?'انلعبت ج'+c.used:'متوفرة'}</i></span>`).join('')}</div></div>`).join('')}
   </div></div>
   <section><div class="wrap"><h2>فلتات الموسم</h2><div class="rg">${fame}</div></div></section>
-  <section><div class="wrap"><h2>خبصات الموسم</h2><div class="rg">${shame}</div></div></section>
+  <section><div class="wrap"><h2>سواد الوجه</h2><div class="rg">${shame}</div></div></section>
   <section><div class="wrap"><h2>الضربات الفريدة</h2><p class="hint" style="margin:-4px 0 10px">الضربة الفريدة: لاعب أساسي محد بالقروب يملكه إلا شخص واحد بتلك الجولة. كل نقطة يجيبها تروح له لحاله وتوسّع الفارق بينه وبين الباقين.</p>
    <div class="box"><p class="nt" style="margin-top:0;font-weight:700">أقوى 10 ضربات فريدة</p>${hits.slice(0,10).map((x,i)=>`<div class="dh"><span class="dn">${i+1}</span><div class="sh sm" style="background:${kit(pteam(x.id))[0]};color:${kit(pteam(x.id))[1]};border-color:${kit(pteam(x.id))[2]}">${esc(S.teams[pteam(x.id)]?.[1]||'')}</div><div class="dt"><div class="dp"><bdi>${esc(pn(x.id))}</bdi>${x.m>1?' <span class="cv2">كابتن</span>':''}</div><p>${lnk(x.e,x.g)} لحاله كان يملكه بالجولة ${x.g}. جاب له ${x.v} نقطة${x.m>1?` (${pts(x.g,x.id)} × ${x.m})`:''} ما أخذها أحد غيره، وجولته كانت ${net(x.e,x.g)} نقطة${RG[x.g]?.champ==x.e?' وطلع <b>بطل الجولة</b>':`، المركز ${x.r} من ${x.n} بالجولة`}.</p></div><b class="dv">${x.v}</b></div>`).join('')}</div>
    <h3 class="h3">مين استفاد أكثر</h3>
