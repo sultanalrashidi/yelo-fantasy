@@ -140,7 +140,7 @@ function render(){
     h+=`<section><div class="wrap"><h2>الجولة ${S.next} الجاية</h2><div class="box"><p class="nt" style="margin-top:0">أول مباراة ${esc(when(nf[0][2]))}، وتبدأ الصفحة تتحدث لحالها أول ما تنطلق.</p><div class="nx">${nf.map(([h,a,ko])=>`<div>${badge(h)}<span>${esc(when(ko))}</span>${badge(a)}</div>`).join('')}</div></div></div></section>`}
   T.v2.innerHTML=h;fresh.clear();
 }
-function head(sub){return `<div class="vh"><div class="wrap"><h1>لايف · الجولة ${g}</h1><p class="sub">${esc(sub)} · <span id="ago">آخر تحديث ${ago()}</span>${err?` · <span style="color:#ffb4c4">${esc(err)}</span>`:''}</p></div></div>`}
+function head(sub){return `<div class="vh"><div class="wrap"><h1>لايف · الجولة ${g}</h1><p class="sub">${esc(sub)} · <span id="ago">آخر تحديث ${ago()}</span>${err=='gh'?` · <span style="color:#ffb4c4">هذي الصفحة ما تقدر توصل لنتايج المباريات، اللايف يشتغل على </span><a class="lk" href="https://sultanalrashidi.github.io/yelo-fantasy/#live" target="_blank" rel="noopener">رابط GitHub</a>`:err?` · <span style="color:#ffb4c4">${esc(err)}</span>`:''}</p></div></div>`}
 function item(x,big){
   const lbl={goal:'⚽ هدف',assist:'🅰️ أسيست',og:'🙈 هدف بالخطأ',red:'🟥 طرد',yellow:'🟨 إنذار',penmiss:'❌ ضيّع بلنتي'}[x.k];
   const vs=`${short(tidOf[x.gm.homeCompetitor.id])} ${x.gm.homeCompetitor.score}-${x.gm.awayCompetitor.score} ${short(tidOf[x.gm.awayCompetitor.id])}`;
@@ -184,7 +184,7 @@ async function poll(){
     games=(await r.json()).games||[];err='';
     const need=fixtures().filter(f=>f.game&&!f.dn&&(f.game.statusGroup==3||(f.game.statusGroup==4&&!det[f.game.id]?.done)));
     await Promise.all(need.map(async f=>{try{const x=await fetch(`${API}game/?${Q}&gameId=${f.game.id}`,{cache:'no-store'});if(x.ok){const d=(await x.json()).game;d.done=d.statusGroup==4;det[f.game.id]=d}}catch(e){}}));
-  }catch(e){err='ما قدرت أوصل لنتايج المباريات، أعرض آخر نقاط رسمية'}
+  }catch(e){err=/github\.io$/.test(location.hostname)?'ما قدرت أوصل لنتايج المباريات، أعرض آخر نقاط رسمية':'gh'}
   last=Date.now();render();
   const live=fixtures().some(f=>f.game?.statusGroup==3),soon=fixtures().some(f=>!f.dn&&Date.parse(f.ko)-Date.now()<2*3600e3&&Date.parse(f.ko)>Date.now()-3*3600e3);
   clearTimeout(timer);timer=setTimeout(poll,live?15000:soon?60000:300000);
