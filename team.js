@@ -213,9 +213,10 @@ function stats(){
   // differentials
   const hits=[],tot={};
   fg.forEach(g=>{const c={};ents.forEach(e=>(S.picks[g]?.[e]||[]).forEach(([id])=>c[id]=(c[id]||0)+1));
-    ents.forEach(e=>(S.picks[g]?.[e]||[]).forEach(([id,m])=>{if(m>0&&c[id]==1){const v=pts(g,id)*m;hits.push({e,g,id,v,m});tot[e]=tot[e]||{v:0,n:0};tot[e].v+=v;tot[e].n++}}))});
+    const rk=ents.filter(e=>H(e,g)).sort((x,y)=>net(y,g)-net(x,g));
+    ents.forEach(e=>(S.picks[g]?.[e]||[]).forEach(([id,m])=>{if(m>0&&c[id]==1){const v=pts(g,id)*m;hits.push({e,g,id,v,m,r:rk.indexOf(e)+1,n:rk.length});const t=tot[e]=tot[e]||{v:0,n:0,pl:{}};t.v+=v;t.n++;t.pl[id]=(t.pl[id]||0)+v}}))});
   hits.sort((a,b)=>b.v-a.v);
-  const tl=ents.map(e=>({e,...(tot[e]||{v:0,n:0})})).sort((a,b)=>b.v-a.v);const tmx=Math.max(...tl.map(x=>x.v),1);
+  const tl=ents.map(e=>({e,...(tot[e]||{v:0,n:0,pl:{}})})).sort((a,b)=>b.v-a.v);const tmx=Math.max(...tl.map(x=>x.v),1);
   let h=`<div class="vh"><div class="wrap"><h1>أرقام الموسم</h1><p class="sub">البطاقات المتبقية، والمشاهير والفضايح، واللاعبين اللي محد عنده إلا واحد</p></div></div>
   <div class="wrap pull"><div class="box"><h2 class="bh">البطاقات المتبقية</h2>
    ${stop?`<p class="hint" style="margin-top:0">بطاقات النص الأول تنتهي بعد الجولة ${stop}${stop-L>0?`، يعني باقي ${stop-L==1?'جولة وحدة':stop-L==2?'جولتين':(stop-L)+' جولات'} وتحترق اللي ما انلعبت`:''}.${nxt.length?` بطاقات جديدة تنفتح من الجولة ${Math.min(...nxt)}.`:''}</p>`:''}
@@ -223,14 +224,28 @@ function stats(){
   </div></div>
   <section><div class="wrap"><h2>قاعة المشاهير</h2><div class="rg">${fame}</div></div></section>
   <section><div class="wrap"><h2>قاعة الفضايح</h2><div class="rg">${shame}</div></div></section>
-  <section><div class="wrap"><h2>الضربات الفريدة</h2><p class="hint" style="margin:-4px 0 10px">لاعب أساسي ما يملكه بالقروب غير شخص واحد بتلك الجولة.</p>
-   <div class="box"><p class="nt" style="margin-top:0;font-weight:700">مين استفاد أكثر من التفرد</p><div class="bars" style="margin-top:8px">${tl.map(x=>`<div class="bar wide"><span>${lnk(x.e)}</span><i style="width:${Math.max(3,Math.round(x.v/tmx*100))}%"></i><b>${x.v}</b></div>`).join('')}</div><p class="hint">مجموع نقاط اللاعبين الفريدين بكل الجولات النهائية</p></div>
-   <div class="box"><p class="nt" style="margin-top:0;font-weight:700">أقوى 10 ضربات فريدة</p><div class="top5" style="margin-top:6px">${hits.slice(0,10).map(x=>`<div><span>${esc(pn(x.id))}${x.m>1?' (كابتن)':''} · ${lnk(x.e,x.g)} <small class="m">ج${x.g}</small></span><b>${x.v}</b></div>`).join('')}</div></div>
+  <section><div class="wrap"><h2>الضربات الفريدة</h2><p class="hint" style="margin:-4px 0 10px">الضربة الفريدة: لاعب أساسي محد بالقروب يملكه إلا شخص واحد بتلك الجولة. كل نقطة يجيبها تروح له لحاله وتوسّع الفارق بينه وبين الباقين.</p>
+   <div class="box"><p class="nt" style="margin-top:0;font-weight:700">أقوى 10 ضربات فريدة</p>${hits.slice(0,10).map((x,i)=>`<div class="dh"><span class="dn">${i+1}</span><div class="sh sm" style="background:${kit(pteam(x.id))[0]};color:${kit(pteam(x.id))[1]};border-color:${kit(pteam(x.id))[2]}">${esc(S.teams[pteam(x.id)]?.[1]||'')}</div><div class="dt"><div class="dp"><bdi>${esc(pn(x.id))}</bdi>${x.m>1?' <span class="cv2">كابتن</span>':''}</div><p>${lnk(x.e,x.g)} لحاله كان يملكه بالجولة ${x.g}. جاب له ${x.v} نقطة${x.m>1?` (${pts(x.g,x.id)} × ${x.m})`:''} ما أخذها أحد غيره، وجولته كانت ${net(x.e,x.g)} نقطة${RG[x.g]?.champ==x.e?' وطلع <b>بطل الجولة</b>':`، المركز ${x.r} من ${x.n} بالجولة`}.</p></div><b class="dv">${x.v}</b></div>`).join('')}</div>
+   <h3 class="h3">مين استفاد أكثر</h3>
+   ${tl.map((x,i)=>{const pl=Object.entries(x.pl||{}).sort((a,b)=>b[1]-a[1]);const best=hits.find(y=>y.e==x.e);return `<div class="box du"><div class="mh"><a href="#team-${x.e}">${i+1}. ${esc(nick(x.e))}</a><span class="rk"><b>${x.v}</b> نقطة فريدة</span></div>
+    ${x.n?`<p class="nt">لعب بلاعب فريد ${x.n} مرة. أقوى ضربة له ${best?`<bdi>${esc(pn(best.id))}</bdi> بالجولة ${best.g} (${best.v} نقطة)`:''}، وهذول أكثر اللاعبين الفريدين اللي جابوا له نقاط:</p><div class="pp">${pl.slice(0,5).map(([id,v])=>`<span><bdi>${esc(pn(id))}</bdi> <b>${v}</b></span>`).join('')}</div>`:'<p class="nt m">ما عنده ولا لاعب فريد، يمشي ورا القطيع.</p>'}</div>`}).join('')}
+   <p class="hint">النقاط من الجولات النهائية، والكابتن محسوب مضاعف.</p>
   </div></section>
   <section><div class="wrap"><p class="hint">الأرقام من الجولات النهائية بس (حتى الجولة ${fg.at(-1)}). البطاقات تشمل الجولة ${L}.</p></div></section>`;
   v2.innerHTML=h;
 }
 
+function chipUses(e){
+  const out=[];
+  S.gws.forEach(g=>{const c=S.chip[g]?.[e];if(!c||!S.picks[g]?.[e])return;const pk=S.picks[g][e];let ben=0,txt='';
+    if(c=='wildcard'||c=='uteam'){let p=g-1;while(p>=1&&S.chip[p]?.[e]=='uteam')p--;const old=new Set((S.picks[p]?.[e]||[]).map(x=>x[0]));
+      const nw=pk.filter(([id,m])=>m>0&&!old.has(id));ben=nw.reduce((t,[id,m])=>t+pts(g,id)*m,0);
+      txt=nw.length?`${nw.length} لاعبين جدد لعبوا وجابوا ${ben}`:'ولا لاعب جديد لعب'}
+    else{const extra=pk.filter(([id,m,f])=>m>(f==1?2:1)&&!(f==2&&pk.find(x=>x[2]==1)?.[1]==0));ben=extra.reduce((t,[id,m,f])=>t+pts(g,id)*(m-(f==1?2:1)),0);
+      txt=c=='2capt'?(extra.length?`الكابتن الثاني <bdi>${esc(extra.map(x=>pn(x[0])).join(' + '))}</bdi> زاد ${ben}`:'الكابتن الثاني ما زاد شي'):`المضاعفة زادت ${ben}${extra.length?' من '+extra.length+' لاعبين':''}`}
+    out.push({c,g,n:net(e,g),ben,txt,champ:RG[g]?.champ==e,loser:RG[g]?.loser==e})});
+  return out;
+}
 function h2h(a,b){
   setTab('t4');
   const ents=ents0(),ord=order(latest).filter(x=>ents.includes(x));
@@ -265,6 +280,11 @@ function h2h(a,b){
   </div>
   <div class="box" style="margin-top:12px"><p class="nt" style="margin:0">${line} ${esc(nick(a))} جاب نقاط أكثر في ${times(wa)} من ${gl.length} جولة، و${esc(nick(b))} في ${times(wb)}.${isFinal(last)?'':` <span class="m">(الجولة ${last} مبدئية)</span>`}</p></div></div>
   <section><div class="wrap"><h2>وجهاً لوجه</h2><div class="box"><table class="cmp"><thead><tr><th></th><th>${lnk(a)}</th><th>${lnk(b)}</th></tr></thead><tbody>${rows.map(([t,x,y,d])=>`<tr><th>${t}</th><td class="${d>0?'win':''}">${x}</td><td class="${d<0?'win':''}">${y}</td></tr>`).join('')}</tbody></table></div></div></section>
+  <section><div class="wrap"><h2>البطاقات</h2><div class="box"><table class="cmp chp"><thead><tr><th></th><th>${lnk(a)}</th><th>${lnk(b)}</th></tr></thead><tbody>${(()=>{const ua=chipUses(a),ub=chipUses(b);const names=[...new Set([...(S.chipset||[]).map(c=>c[0]),...ua.map(x=>x.c),...ub.map(x=>x.c)])];
+   const cell=(l,n)=>{const u=l.filter(x=>x.c==n);return u.length?u.map(x=>`<div class="cu"><b>ج${x.g} · ${x.n} نقطة</b><span>${x.txt}</span>${x.champ?'<em class="w">بطل الجولة</em>':x.loser?'<em class="l">مرقعة الجولة</em>':''}</div>`).join(''):'<span class="m">ما استخدمها</span>'};
+   const sb=(l,n)=>l.filter(x=>x.c==n).reduce((t,x)=>t+x.ben,0);
+   return names.map(n=>{const x=sb(ua,n),y=sb(ub,n),hu=ua.some(z=>z.c==n),hv=ub.some(z=>z.c==n);return `<tr><th>${esc(chipName(n))}</th><td class="${hu&&x>y?'win':''}">${cell(ua,n)}</td><td class="${hv&&y>x?'win':''}">${cell(ub,n)}</td></tr>`}).join('')})()}</tbody></table>
+   <p class="hint">النقاط: صافي الجولة اللي انلعبت فيها البطاقة. الفايدة: الكابتن الثاني أو المضاعفة كم زادت فوق العادي، وبالوايلد كارد والتشكيلة المفتوحة: نقاط اللاعبين الجدد اللي لعبوا. المظلل: اللي استفاد أكثر.</p></div></div></section>
   <section><div class="wrap"><h2>اللي صنع الفارق</h2><div class="box"><p class="nt" style="margin-top:0;font-weight:700">لاعبين جابوا لـ${esc(nick(a))} أكثر</p><div class="top5" style="margin-top:4px">${fa.map(([id,v])=>`<div><span>${esc(pn(id))}</span><b class="pos" dir="ltr">+${v}</b></div>`).join('')||'<div><span class="m">ولا أحد</span></div>'}</div>
    <p class="nt" style="font-weight:700;margin-top:14px">لاعبين جابوا لـ${esc(nick(b))} أكثر</p><div class="top5" style="margin-top:4px">${fb.map(([id,v])=>`<div><span>${esc(pn(id))}</span><b class="pos" dir="ltr">+${-v}</b></div>`).join('')||'<div><span class="m">ولا أحد</span></div>'}</div>
    <p class="hint">نقاط اللاعب للأول ناقص نقاطه للثاني طول الموسم، والكابتن محسوب مضاعف.</p></div></div></section>

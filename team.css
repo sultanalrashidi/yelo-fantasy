@@ -132,3 +132,21 @@ body.v2 #v2{display:block}
 .box .cmp td.win{background:color-mix(in srgb,var(--snap) 20%,transparent)}
 .tr .d{direction:ltr;unicode-bidi:isolate}
 .tr .o,.tr .i{unicode-bidi:plaintext}
+.h3{font:800 18px/1.3 var(--hd);margin:18px 0 10px}
+.dh{display:grid;grid-template-columns:1.6em 36px minmax(0,1fr) auto;gap:10px;align-items:start;padding:12px 0;border-top:1px solid var(--line)}
+.box>p+.dh{border-top:0}
+.dh .dn{font:800 15px/36px var(--hd);color:var(--mute);text-align:center}
+.sh.sm{width:36px;height:36px;font-size:11px;border-width:2px;box-shadow:none}
+.dh .dp{font-weight:800;font-size:16px;line-height:1.4}
+.dh .dt p{margin:2px 0 0;font-size:14px;line-height:1.7;color:var(--ink)}
+.dh .dt a{font-weight:700;color:inherit}
+.dh .dv{font:900 22px/36px var(--hd);font-variant-numeric:tabular-nums;color:var(--up)}
+.cv2{display:inline-block;font-size:11px;font-weight:700;background:#111;color:var(--snap);border-radius:6px;padding:0 6px;vertical-align:2px}
+.du .mh a{font-size:18px}.du .rk b{font-size:16px;color:var(--ink)}
+.chp td{text-align:start;vertical-align:top;font-size:13px}
+.chp .cu+.cu{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+.chp .cu b{display:block;font-size:14px}
+.chp .cu span{display:block;color:var(--mute);line-height:1.5;margin-top:2px}
+.chp .cu em{display:inline-block;font-style:normal;font-size:11px;font-weight:700;border-radius:6px;padding:0 6px;margin-top:4px}
+.chp .cu em.w{background:var(--snap);color:#0b0626}.chp .cu em.l{background:var(--red);color:#fff}
+.box .chp tbody th{width:22%;vertical-align:top;padding-top:11px}
