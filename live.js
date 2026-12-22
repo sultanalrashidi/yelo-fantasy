@@ -134,7 +134,7 @@ function feed(rows){
     ow.forEach(o=>{if(o.m>=2&&pts>0)jab.push(`الكابتن شغّال يا ${nick(o.e)} 🔥`);else if(o.m>=2&&pts<0)jab.push(`كابتن ${nick(o.e)} يخرّب عليه 🤡`);else if(o.m==0&&pts>0)jab.push(`و${nick(o.e)} حاطه على الدكة 🙃`)});
     (sold[id]||[]).forEach(e=>{if(pts>0)jab.push(`${nick(e)} باعه هالجولة 😂`)});
     const uq=(own[id]||[]).length==1&&ow[0].m>0&&pts>0?ow[0]:null;
-    out.push({key,k,id,min:ev.gameTimeDisplay||Math.round(ev.gameTime)+"'",t:new Date(gm.startTime).getTime()+ev.gameTime*60000,gm,ow,pts,uq,jab:jab.slice(0,2)})}}
+    out.push({key,k,id,min:ev.gameTimeDisplay||Math.round(ev.gameTime)+"'",t:(gm._t0??Date.parse(gm.startTime))+(ev.gameTime+(ev.addedTime||0)/100+(ev.gameTime>45?15:0))*60000/(demo?demo.speed:1),gm,ow,pts,uq,jab:jab.slice(0,2)})}}
   return out.sort((a,b)=>b.t-a.t);
 }
 
@@ -269,7 +269,7 @@ function demoTick(){
     const comp=c=>({...c,score:st==2?-1:st==4?c.score:Math.min(c.score,sc(c)),lineups:c.lineups&&{...c.lineups,members:(c.lineups.members||[]).map(mb=>{const mins=parseFloat(String(mb.stats?.find(x=>/^Minutes$/i.test(x.name))?.value||0));
       const nm=st==4?mins:mb.status==1?Math.min(mins,dm):Math.max(0,Math.min(mins,dm-(90-mins)));
       return {...mb,stats:(mb.stats||[]).map(x=>/^Minutes$/i.test(x.name)?{...x,value:nm+"'"}:/^\d+(\.\d+)?$|^\d+\//.test(String(x.value))&&st!=4?{...x,value:String(Math.floor(parseFloat(String(x.value))*frac))}:x)}})}});
-    const d={...r,statusGroup:st,gameTime:dm,gameTimeDisplay:st==2?'':st==4?'':m>=45&&m<60?'استراحة':Math.floor(dm)+"'",events:evs,homeCompetitor:comp(r.homeCompetitor),awayCompetitor:comp(r.awayCompetitor),_bm:null,_in:m<=0?Math.ceil(-m/demo.speed):0};
+    const d={...r,statusGroup:st,gameTime:dm,gameTimeDisplay:st==2?'':st==4?'':m>=45&&m<60?'استراحة':Math.floor(dm)+"'",events:evs,homeCompetitor:comp(r.homeCompetitor),awayCompetitor:comp(r.awayCompetitor),_bm:null,_in:m<=0?Math.ceil(-m/demo.speed):0,_t0:Date.now()-m/demo.speed*60000};
     games.push(d);if(st>2)det[id]=d});
   last=Date.now();render();clearTimeout(timer);timer=setTimeout(demoTick,4000);
 }
