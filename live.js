@@ -135,6 +135,25 @@ function feed(rows){
     (sold[id]||[]).forEach(e=>{if(pts>0)jab.push(`${nick(e)} باعه هالجولة 😂`)});
     const uq=(own[id]||[]).length==1&&ow[0].m>0&&pts>0?ow[0]:null;
     out.push({key,k,id,min:ev.gameTimeDisplay||Math.round(ev.gameTime)+"'",t:(gm._t0??Date.parse(gm.startTime))+(ev.gameTime+(ev.addedTime||0)/100+(ev.gameTime>45?15:0))*60000/(demo?demo.speed:1),gm,ow,pts,uq,jab:jab.slice(0,2)})}}
+  // 🧤 clean sheet gone: the first goal a team concedes costs its GK/DEF/MID owners their clean-sheet points
+  const isOg=x=>/own/i.test((x.eventType?.subTypeName||'')+(x.eventType?.name||''));
+  for(const f of fixtures()){const d=f.game&&det[f.game.id];if(!d)continue;
+    const goals=(d.events||[]).filter(x=>/goal/i.test(x.eventType?.name||'')).sort((a,b)=>a.gameTime-b.gameTime);
+    for(const side of [d.homeCompetitor,d.awayCompetitor]){const tid=tidOf[side.id];if(!tid)continue;
+      const g1=goals.find(x=>isOg(x)?x.competitorId==side.id:x.competitorId!=side.id);if(!g1)continue;
+      const lost={};
+      rows.forEach(r=>r.pl.forEach(x=>{if(x.m<=0||pteam(x.id)!=tid||!SC.cs[ppos(x.id)])return;
+        const mb=member(x.id,f.game,d);if(!mb)return;const lm=lineupOf(d,mb.competitorId,mb.id);
+        const evs=d.events||[],inn=evs.find(y=>/sub/i.test(y.eventType?.name)&&y.playerId==mb.id),out=evs.find(y=>/sub/i.test(y.eventType?.name)&&(y.extraPlayers||[]).includes(mb.id));
+        const on=(lm?.status==1&&!(out&&out.gameTime<g1.gameTime))||(inn&&inn.gameTime<=g1.gameTime&&!(out&&out.gameTime<g1.gameTime));if(!on)return;
+        const L=lost[r.e]=lost[r.e]||{e:r.e,m:1,d:0,names:[]};L.d-=SC.cs[ppos(x.id)]*x.m;L.names.push(pn(x.id))}));
+      const ow=Object.values(lost);if(!ow.length)continue;
+      const scorer=isOg(g1)?null:(()=>{for(const [id,list] of Object.entries(own)){const mb=member(+id,f.game,d);if(mb&&mb.id==g1.playerId)return {id:+id,list}}return null})();
+      const jab=[];const by=scorer?.list.filter(o=>o.m>0).map(o=>o.e)||[];
+      ow.sort((p,q)=>p.d-q.d);const big=ow[0],hit=by.filter(e=>e!=big.e);
+      jab.push(hit.length?`لاعب ${hit.slice(0,2).map(nick).join(' و')}${hit.length>2?' وغيرهم':''} سجل وطيّر الكلين شيت عن ${nick(big.e)} (${big.d}) 😂`:`أكبر متضرر ${nick(big.e)} (${big.d})`);
+      out.push({key:f.game.id+':cs:'+side.id,k:'cs',tid,id:scorer?.id||null,min:g1.gameTimeDisplay||Math.round(g1.gameTime)+"'",
+        t:(f.game._t0??Date.parse(f.game.startTime))+(g1.gameTime+(g1.gameTime>45?15:0))*60000/(demo?demo.speed:1)+1,gm:f.game,ow,pts:-1,jab:jab.slice(0,3)})}}
   return out.sort((a,b)=>b.t-a.t);
 }
 
@@ -158,8 +177,8 @@ function beep(up){const a=audio();if(!a||localStorage.getItem('rsl_snd')!='1')re
   (up?[660,880,1100]:[420,300]).forEach((f,i)=>{const o=a.createOscillator(),gn=a.createGain();o.frequency.value=f;o.type='triangle';gn.gain.setValueAtTime(.0001,t+i*.14);gn.gain.exponentialRampToValueAtTime(.25,t+i*.14+.02);gn.gain.exponentialRampToValueAtTime(.0001,t+i*.14+.13);o.connect(gn).connect(a.destination);o.start(t+i*.14);o.stop(t+i*.14+.14)})}
 function alertMine(x){const o=x.ow.find(o=>o.e==me&&o.m>0);if(!o||!o.d)return null;
   if(navigator.userActivation?.hasBeenActive!==false)navigator.vibrate?.(o.d>0?[200,80,200]:[400]);beep(o.d>0);
-  const t={goal:'⚽ لاعبك سجل!',assist:'🅰️ لاعبك صنع!',og:'🙈 لاعبك سجل بالغلط',red:'🟥 لاعبك انطرد',yellow:'🟨 لاعبك أخذ إنذار',penmiss:'❌ لاعبك ضيّع بلنتي'}[x.k];
-  return `<div class="toast mine ${o.d>0?'up':'dn'}"><b>${t} ${o.d>0?'+':''}${o.d}</b><span><bdi>${esc(pn(x.id))}</bdi> · <bdi dir="ltr">${esc(x.min)}</bdi></span></div>`}
+  const t={cs:'🧤 طار الكلين شيت عنك',goal:'⚽ لاعبك سجل!',assist:'🅰️ لاعبك صنع!',og:'🙈 لاعبك سجل بالغلط',red:'🟥 لاعبك انطرد',yellow:'🟨 لاعبك أخذ إنذار',penmiss:'❌ لاعبك ضيّع بلنتي'}[x.k];
+  return `<div class="toast mine ${o.d>0?'up':'dn'}"><b>${t} ${o.d>0?'+':''}${o.d}</b><span><bdi>${esc(x.k=='cs'?short(x.tid):pn(x.id))}</bdi> · <bdi dir="ltr">${esc(x.min)}</bdi></span></div>`}
 // 5. who wins the round, who is the مرقعة, and what it takes
 function race(rows,allDone){
   const s=[...rows].sort((a,b)=>b.net-a.net),top=s[0],bot=s.at(-1),left=r=>r.c.left+r.c.live,pl=n=>n==1?'لاعب واحد':n==2?'لاعبين':n+' لاعبين';
@@ -183,7 +202,7 @@ async function shareImg(){
     const dark=r.net==hi;x.fillStyle=dark?'#0b0626':'#fff';x.font=`800 40px ${F}`;x.textAlign='right';x.fillText(`${r.rank}. ${nick(r.e)}`,W-90,y+60);
     x.textAlign='left';x.font=`900 46px ${F}`;x.fillText(String(r.net),300,y+62);x.font=`500 30px ${F}`;x.fillStyle=dark?'#0b0626':'rgba(255,255,255,.7)';x.fillText(T.num(r.total),90,y+60)});
   const n=lastFeed[0];x.textAlign='right';x.fillStyle='#fff';x.font=`700 34px ${F}`;
-  if(n)x.fillText(`آخر خبر: ${({goal:'هدف',assist:'أسيست',og:'هدف بالخطأ',red:'طرد',yellow:'إنذار',penmiss:'بلنتي ضايع'})[n.k]} ${pn(n.id)} ${n.min}`,W-60,H-110);
+  if(n)x.fillText(`آخر خبر: ${({goal:'هدف',assist:'أسيست',og:'هدف بالخطأ',red:'طرد',yellow:'إنذار',penmiss:'بلنتي ضايع',cs:'طار الكلين شيت'})[n.k]} ${n.k=='cs'?short(n.tid):pn(n.id)} ${n.min}`,W-60,H-110);
   x.font=`500 28px ${F}`;x.fillStyle='rgba(255,255,255,.6)';x.fillText('sultanalrashidi.github.io/yelo-fantasy',W-60,H-55);
   const blob=await new Promise(r=>c.toBlob(r,'image/png')),file=new File([blob],`live-gw${g}.png`,{type:'image/png'});
   if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],title:`لايف الجولة ${g}`})}catch(e){}}
@@ -221,10 +240,10 @@ function mxPanel(rows){
 }
 function head(sub){return `<div class="vh"><div class="wrap"><h1>لايف · الجولة ${demo?demo.label:g}${demo?' <span class="demo">تجريبي</span>':''}</h1>${demo?`<p class="sub demob">🧪 تجربة: إعادة لمباريات الجولة ${demo.gw} الحقيقية بسرعة ×${demo.speed}، على ثلاث دفعات، وتعيد من أول كل ساعة.</p>`:''}<p class="sub">${esc(sub)} · <span id="ago">آخر تحديث ${ago()}</span>${err=='gh'?` · <span style="color:#ffb4c4">هذي الصفحة ما تقدر توصل لنتايج المباريات، اللايف يشتغل على </span><a class="lk" href="https://sultanalrashidi.github.io/yelo-fantasy/#live" target="_blank" rel="noopener">رابط GitHub</a>`:err?` · <span style="color:#ffb4c4">${esc(err)}</span>`:''}</p></div></div>`}
 function item(x,big){
-  const lbl={goal:'⚽ هدف',assist:'🅰️ أسيست',og:'🙈 هدف بالخطأ',red:'🟥 طرد',yellow:'🟨 إنذار',penmiss:'❌ ضيّع بلنتي'}[x.k];
+  const lbl={goal:'⚽ هدف',assist:'🅰️ أسيست',og:'🙈 هدف بالخطأ',red:'🟥 طرد',yellow:'🟨 إنذار',penmiss:'❌ ضيّع بلنتي',cs:'🧤 طار الكلين شيت'}[x.k];
   const vs=`${short(tidOf[x.gm.homeCompetitor.id])} ${x.gm.homeCompetitor.score}-${x.gm.awayCompetitor.score} ${short(tidOf[x.gm.awayCompetitor.id])}`;
-  return `<div class="fi${fresh.has(x.key)&&!big?' new':''}${x.uq?' uq':''}">${x.uq?`<p class="uqb">💥 ضربة فريدة! ${esc(nick(x.uq.e))} لحاله ياخذ +${x.uq.d}</p>`:''}<div class="fh"><span class="fk">${lbl}</span><bdi class="fp">${esc(pn(x.id))}</bdi><span class="fm"><bdi dir="ltr">${esc(x.min)}</bdi> · <bdi dir="ltr">${esc(vs)}</bdi></span></div>
-   <div class="fo">${x.ow.length?x.ow.map(o=>`<span class="${o.m==0?'b':o.d>0?'u':o.d<0?'dn':''}">${esc(nick(o.e))} ${o.m==0?'(دكة)':`${o.d>0?'+':''}${o.d}${o.m>=2?' (C)':''}`}</span>`).join(''):'<span class="m">محد عنده إياه</span>'}</div>${x.jab.length?`<p class="fj">${esc(x.jab.join(' · '))}</p>`:''}</div>`;
+  return `<div class="fi${fresh.has(x.key)&&!big?' new':''}${x.uq?' uq':''}">${x.uq?`<p class="uqb">💥 ضربة فريدة! ${esc(nick(x.uq.e))} لحاله ياخذ +${x.uq.d}</p>`:''}<div class="fh"><span class="fk">${lbl}</span><bdi class="fp">${x.k=='cs'?esc(short(x.tid))+(x.id?` · هدف <bdi>${esc(pn(x.id))}</bdi>`:''):esc(pn(x.id))}</bdi><span class="fm"><bdi dir="ltr">${esc(x.min)}</bdi> · <bdi dir="ltr">${esc(vs)}</bdi></span></div>
+   <div class="fo">${x.ow.length?x.ow.map(o=>`<span class="${o.m==0?'b':o.d>0?'u':o.d<0?'dn':''}">${esc(nick(o.e))} ${o.m==0?'(دكة)':`${o.d>0?'+':''}${o.d}${o.m>=2?' (C)':''}`}${o.names?` <small>(${o.names.map(esc).join('، ')})</small>`:''}</span>`).join(''):'<span class="m">محد عنده إياه</span>'}</div>${x.jab.length?`<p class="fj">${esc(x.jab.join(' · '))}</p>`:''}</div>`;
 }
 function duel(rows){
   const ents=rows.map(r=>r.e);if(ents.length<2)return '';

@@ -221,3 +221,4 @@ body.v2 #v2{display:block}
 .mp{margin-top:8px}.mph{display:flex;align-items:center;gap:8px;margin-bottom:4px}.mph b{font:800 17px/1.3 var(--hd)}
 .mph .x{margin-inline-start:auto;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font-size:16px;cursor:pointer}
 .mpr{padding:9px 0;border-top:1px solid var(--line)}.mpn{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px}.mpn b{margin-inline-start:auto;font:900 18px/1 var(--hd)}
+.fo span small{font-weight:500;opacity:.8;font-size:11px}
