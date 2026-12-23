@@ -169,8 +169,14 @@ function strip(rows){
   return `<div class="mx">${fixtures().sort((a,b)=>a.ko.localeCompare(b.ko)).map(f=>{const gm=f.game,lv=gm?.statusGroup==3,dn=f.dn||gm?.statusGroup==4;
     const sc=gm&&gm.statusGroup>=3?`${gm.homeCompetitor.score} - ${gm.awayCompetitor.score}`:'–';const n=(owned[f.h]?.size||0)+(owned[f.a]?.size||0);
     const k=f.h+'-'+f.a;
-    return `<div class="mc${lv?' on':''}${view.mx==k?' sel':''}" data-k="${k}" role="button" tabindex="0" aria-expanded="${view.mx==k}"><div class="mt">${badge(f.h)}<b>${sc}</b>${badge(f.a)}</div><div class="ms">${lv?`<i class="pulse"></i><bdi dir="ltr">${esc(gm.gameTimeDisplay||'')}</bdi>`:dn?'انتهت':demo&&gm&&!REAL()?`تبدأ بعد ${gm._in} د`:esc(when(f.ko))}</div>${n?`<div class="mo">${n} من لاعبيكم</div>`:''}</div>`}).join('')}</div>`;
+    return `<div class="mc${lv?' on':''}${view.mx==k?' sel':''}" data-k="${k}" role="button" tabindex="0" aria-expanded="${view.mx==k}"><div class="mt">${badge(f.h)}<b>${sc}</b>${badge(f.a)}</div><div class="ms">${lv?`<i class="pulse"></i><bdi dir="ltr">${esc(gm.gameTimeDisplay||'')}</bdi>`:dn?'انتهت':demo&&gm&&!REAL()?`تبدأ بعد ${gm._in} د`:esc(when(f.ko))}</div>${scorers(gm)}${n?`<div class="mo">${n} من لاعبيكم</div>`:''}</div>`}).join('')}</div>`;
 }
+// goal summary under the score: scorer, minute and assist (from 365 events)
+function scorers(gm){if(!gm||gm.statusGroup<3)return '';const d=det[gm.id]||gm,M={};(d.members||[]).forEach(m=>M[m.id]=m);
+  const nm=id=>{const m=M[id];return m?esc(m.shortName||m.name):''};
+  const gs=(d.events||[]).filter(x=>/goal/i.test(x.eventType?.name||'')).sort((a,b)=>a.gameTime-b.gameTime);if(!gs.length)return '';
+  return `<div class="mg">${gs.map(x=>{const og=/own/i.test((x.eventType?.subTypeName||'')+(x.eventType?.name||'')),pen=/pen/i.test(x.eventType?.subTypeName||''),a=(x.extraPlayers||[])[0],tm=tidOf[x.competitorId];
+    return `<div><b>⚽ <bdi>${nm(x.playerId)||'هدف'}</bdi>${og?' (عكسي)':pen?' (بلنتي)':''} <bdi dir="ltr">${Math.ceil(x.gameTime)}'</bdi>${tm?` <small>${esc(short(tm))}</small>`:''}</b>${a&&!og&&nm(a)?`<span>صناعة <bdi>${nm(a)}</bdi></span>`:''}</div>`}).join('')}</div>`}
 
 // 1. my team: sound and vibration when one of my players does something
 function audio(){if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}ac?.resume?.();return ac}
