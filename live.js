@@ -17,7 +17,8 @@ const esc=T.esc,nick=T.nick,pn=T.pn,pteam=T.pteam,ppos=T.ppos;
 const tidOf={};
 const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/ø/g,'o').replace(/ł/g,'l').replace(/[^a-z ]/g,' ').replace(/\b(al|el|bin|ibn)\b/g,' ').replace(/\s+/g,' ').trim();
 
-function fixtures(){return (S.fx?.[g]||[]).map(([h,a,ko,st,dn])=>({h,a,ko,st,dn:demo?false:dn,game:games.find(x=>tidOf[x.homeCompetitor.id]==h&&tidOf[x.awayCompetitor.id]==a)}))}
+const REAL=()=>demo?.mode=='real';
+function fixtures(){if(REAL())return games.map(d=>({h:tidOf[d.homeCompetitor.id],a:tidOf[d.awayCompetitor.id],ko:d.startTime,st:false,dn:false,game:d}));return (S.fx?.[g]||[]).map(([h,a,ko,st,dn])=>({h,a,ko,st,dn:demo?false:dn,game:games.find(x=>tidOf[x.homeCompetitor.id]==h&&tidOf[x.awayCompetitor.id]==a)}))}
 
 // match a fantasy player to a 365 squad member of the same club
 function member(pid,gm,d){
@@ -44,7 +45,7 @@ const stat=(lm,re)=>{const s=lm?.stats?.find(x=>re.test(x.name));return s?parseF
 
 // estimate one player's points this round (a club can play twice in a round)
 function est(pid){
-  const t=pteam(pid),fs=fixtures().filter(f=>f.h==t||f.a==t),off=S.pts[g]?.[pid]??0,om=S.mins[g]?.[pid]>0;
+  const t=pteam(pid),fs=fixtures().filter(f=>f.h==t||f.a==t),off=REAL()?0:S.pts[g]?.[pid]??0,om=!REAL()&&S.mins[g]?.[pid]>0;
   if(!fs.length)return {st:'none',p:0,ev:[]};
   if(!demo&&(T.isFinal(g)||S.done?.[g]?.includes(t)||fs.every(f=>f.dn)))return {st:om?'done':'dnp',p:off,ev:[],off:1};
   const parts=fs.map(f=>f.dn?null:one(pid,f));
@@ -106,13 +107,13 @@ function autosub(pl,e){
 }
 function table(){
   const ents=T.order(T.R.at(-1).gw).filter(e=>S.picks[g]?.[e]);
-  const rows=ents.map(e=>{const pk=S.picks[g][e],h=T.H(e,g)||[0,0,0,0,0],hit=h[3];
+  const rows=ents.map(e=>{const pk=S.picks[g][e],h=T.H(e,g)||[0,0,0,0,0],hit=REAL()?0:h[3];
     const pl=pk.map(([id,m,f])=>({id,m,f,...est(id)}));
     const subs=autosub(pl,e);let gross=0,c={done:0,live:0,left:0},burn=0;
     pl.forEach((x,i)=>{x.v=x.p*x.m;gross+=x.v;
-      if(x.m>0){if(x.st=='live')c.live++;else if(x.st=='pre'||x.st=='bench')c.left++;else c.done++}
+      if(x.m>0&&!(REAL()&&x.st=='none')){if(x.st=='live')c.live++;else if(x.st=='pre'||x.st=='bench')c.left++;else c.done++}
       else if(i>=11&&(x.st=='done'||x.st=='live'))burn+=x.p});
-    const prev=h[1]-(h[0]-hit),net=gross-hit;
+    const prev=REAL()?h[1]:h[1]-(h[0]-hit),net=gross-hit;
     const cap=pl.filter(x=>x.m>=2&&(x.f==1||x.f==2||S.chip[g]?.[e]=='2capt'));
     return {e,pl,net,hit,total:prev+net,prev,c,cap,subs,burn}});
   const byPrev=[...rows].sort((a,b)=>b.prev-a.prev).map(x=>x.e);
@@ -123,7 +124,7 @@ function table(){
 
 function feed(rows){
   const own={};rows.forEach(r=>r.pl.forEach(x=>{(own[x.id]=own[x.id]||[]).push({e:r.e,m:x.m,f:x.f})}));
-  const sold={};Object.entries(S.tr?.[g]||{}).forEach(([e,l])=>l.forEach(([o])=>(sold[o]=sold[o]||[]).push(+e)));
+  const sold={};Object.entries(REAL()?{}:S.tr?.[g]||{}).forEach(([e,l])=>l.forEach(([o])=>(sold[o]=sold[o]||[]).push(+e)));
   const ids=new Set([...Object.keys(own),...Object.keys(sold)].map(Number)),out=[];
   const lbl={goal:'⚽ هدف',assist:'🅰️ أسيست',og:'🙈 هدف بالخطأ',red:'🟥 طرد',yellow:'🟨 إنذار',penmiss:'❌ ضيّع بلنتي'};
   const val={goal:p=>SC.goal[ppos(p)],assist:()=>SC.assist,og:()=>SC.og,red:()=>SC.red,yellow:()=>SC.yellow,penmiss:()=>SC.penmiss};
@@ -168,7 +169,7 @@ function strip(rows){
   return `<div class="mx">${fixtures().sort((a,b)=>a.ko.localeCompare(b.ko)).map(f=>{const gm=f.game,lv=gm?.statusGroup==3,dn=f.dn||gm?.statusGroup==4;
     const sc=gm&&gm.statusGroup>=3?`${gm.homeCompetitor.score} - ${gm.awayCompetitor.score}`:'–';const n=(owned[f.h]?.size||0)+(owned[f.a]?.size||0);
     const k=f.h+'-'+f.a;
-    return `<div class="mc${lv?' on':''}${view.mx==k?' sel':''}" data-k="${k}" role="button" tabindex="0" aria-expanded="${view.mx==k}"><div class="mt">${badge(f.h)}<b>${sc}</b>${badge(f.a)}</div><div class="ms">${lv?`<i class="pulse"></i><bdi dir="ltr">${esc(gm.gameTimeDisplay||'')}</bdi>`:dn?'انتهت':demo&&gm?`تبدأ بعد ${gm._in} د`:esc(when(f.ko))}</div>${n?`<div class="mo">${n} من لاعبيكم</div>`:''}</div>`}).join('')}</div>`;
+    return `<div class="mc${lv?' on':''}${view.mx==k?' sel':''}" data-k="${k}" role="button" tabindex="0" aria-expanded="${view.mx==k}"><div class="mt">${badge(f.h)}<b>${sc}</b>${badge(f.a)}</div><div class="ms">${lv?`<i class="pulse"></i><bdi dir="ltr">${esc(gm.gameTimeDisplay||'')}</bdi>`:dn?'انتهت':demo&&gm&&!REAL()?`تبدأ بعد ${gm._in} د`:esc(when(f.ko))}</div>${n?`<div class="mo">${n} من لاعبيكم</div>`:''}</div>`}).join('')}</div>`;
 }
 
 // 1. my team: sound and vibration when one of my players does something
@@ -219,7 +220,7 @@ function render(){
   if(view.e)return team(rows,fd);
   const nets=rows.map(r=>r.net),hi=Math.max(...nets),lo=Math.min(...nets);
   const anyLive=fixtures().some(f=>f.game?.statusGroup==3);
-  let h=head(anyLive?'المباريات شغالة':allDone?(T.isFinal(g)&&!demo?'الجولة انتهت ونقاطها رسمية':'المباريات خلصت، النقاط تنتظر اعتماد موقع الفانتزي'):'ما فيه مباراة شغالة الحين')+`<div class="wrap pull">${strip(rows)}${mxPanel(rows)}`;
+  let h=head(anyLive?'المباريات شغالة':allDone?REAL()?'المباراة خلصت، والتجربة ما تنحسب':(T.isFinal(g)&&!demo?'الجولة انتهت ونقاطها رسمية':'المباريات خلصت، النقاط تنتظر اعتماد موقع الفانتزي'):'ما فيه مباراة شغالة الحين')+`<div class="wrap pull">${strip(rows)}${mxPanel(rows)}`;
   const nw=fd.filter(x=>fresh.has(x.key)),mx=me&&nw.find(x=>x.ow.some(o=>o.e==me&&o.m>0&&o.d)),mine=mx&&alertMine(mx);
   if(mine)h+=mine;else if(nw[0]){if(me==-1)ping(nw[0]);h+=`<div class="toast">${item(nw[0],1)}</div>`}
   h+=`<div class="mybar"><label>فريقي <select id="me"><option value="0">—</option><option value="-1"${me==-1?' selected':''}>📣 الكل</option>${rows.map(r=>`<option value="${r.e}"${r.e==me?' selected':''}>${esc(nick(r.e))}</option>`).join('')}</select></label><button type="button" id="snd" aria-pressed="${localStorage.getItem('rsl_snd')=='1'}">${localStorage.getItem('rsl_snd')=='1'?'🔔 الصوت شغال':'🔕 شغّل الصوت'}</button><button type="button" id="shot">📸 صورة للقروب</button></div>`;
@@ -273,7 +274,7 @@ function mxPanel(rows){
   return `<div class="box mp"><div class="mph">${badge(h)}<b>${esc(short(h))} ضد ${esc(short(a))}</b>${badge(a)}<button type="button" class="x" data-close="1" aria-label="إغلاق">✕</button></div>
    ${l.length?l.map(x=>`<div class="mpr"><div class="mpn">${badge(x.t)}<bdi>${esc(pn(x.id))}</bdi><span class="m">${ST[x.st]?.[0]||''}</span><b>${x.p}</b></div><div class="fo">${x.o.map(o=>`<span class="${o.m==0?'b':o.m>=2?'u':''}">${esc(nick(o.e))}${o.m>=2?' (C)':o.m==0?' (دكة)':''}</span>`).join('')}</div></div>`).join(''):'<p class="nt m" style="margin:0">محد عنده لاعبين من هالمباراة.</p>'}</div>`;
 }
-function head(sub){return `<div class="vh"><div class="wrap"><h1>لايف · الجولة ${demo?demo.label:g}${demo?' <span class="demo">تجريبي</span>':''}</h1>${demo?`<p class="sub demob">🧪 تجربة: إعادة لمباريات الجولة ${demo.gw} الحقيقية بسرعة ×${demo.speed}، على ثلاث دفعات، وتعيد من أول كل ساعة.</p>`:''}<p class="sub">${esc(sub)} · <span id="ago">آخر تحديث ${ago()}</span>${err=='gh'?` · <span style="color:#ffb4c4">هذي الصفحة ما تقدر توصل لنتايج المباريات، اللايف يشتغل على </span><a class="lk" href="https://sultanalrashidi.github.io/yelo-fantasy/#live" target="_blank" rel="noopener">رابط GitHub</a>`:err?` · <span style="color:#ffb4c4">${esc(err)}</span>`:''}</p></div></div>`}
+function head(sub){return `<div class="vh"><div class="wrap"><h1>لايف · ${REAL()?esc(demo.label):'الجولة '+(demo?demo.label:g)}${demo?' <span class="demo">تجريبي</span>':''}</h1>${REAL()?`<p class="sub demob">🧪 تجربة على مباراة حقيقية لايف، ما تنحسب أبداً. كل واحد بتشكيلته وكابتنه حق الجولة ${demo.gw}، وتنحسب بس نقاط لاعبين الفريقين.</p>`:demo?`<p class="sub demob">🧪 تجربة: إعادة لمباريات الجولة ${demo.gw} الحقيقية بسرعة ×${demo.speed}، على ثلاث دفعات، وتعيد من أول كل ساعة.</p>`:''}<p class="sub">${esc(sub)} · <span id="ago">آخر تحديث ${ago()}</span>${err=='gh'?` · <span style="color:#ffb4c4">هذي الصفحة ما تقدر توصل لنتايج المباريات، اللايف يشتغل على </span><a class="lk" href="https://sultanalrashidi.github.io/yelo-fantasy/#live" target="_blank" rel="noopener">رابط GitHub</a>`:err?` · <span style="color:#ffb4c4">${esc(err)}</span>`:''}</p></div></div>`}
 function item(x,big){
   const lbl={goal:'⚽ هدف',assist:'🅰️ أسيست',og:'🙈 هدف بالخطأ',red:'🟥 طرد',yellow:'🟨 إنذار',penmiss:'❌ ضيّع بلنتي',cs:'🧤 طار الكلين شيت'}[x.k];
   const vs=`${short(tidOf[x.gm.homeCompetitor.id])} ${x.gm.homeCompetitor.score}-${x.gm.awayCompetitor.score} ${short(tidOf[x.gm.awayCompetitor.id])}`;
@@ -327,10 +328,22 @@ function demoTick(){
     games.push(d);if(st>2)det[id]=d});
   last=Date.now();render();clearTimeout(timer);timer=setTimeout(demoTick,4000);
 }
+// real-match test (demo.json mode "real"): one real match polled live, nothing counts
+async function realTick(){
+  if(Date.now()>Date.parse(demo.until)){demo=null;games=[];det={};seen=null;g=S.cur||S.gws.at(-1);return poll()}
+  try{const ds=await Promise.all(demo.games.map(async id=>{const x=await fetch(`${API}game/?${Q}&gameId=${id}`,{cache:'no-store'});if(!x.ok)throw 0;return (await x.json()).game}));
+    games=ds;det={};ds.forEach(d=>{if(d.statusGroup>=3){d.done=d.statusGroup==4;det[d.id]=d}});err=''}
+  catch(e){err=/github\.io$/.test(location.hostname)?'ما قدرت أوصل لنتيجة المباراة، أحاول مرة ثانية':'gh'}
+  last=Date.now();render();
+  const live=games.some(d=>d.statusGroup==3),soon=games.some(d=>d.statusGroup<3&&Date.parse(d.startTime)-Date.now()<2*3600e3);
+  clearTimeout(timer);timer=setTimeout(realTick,live?15000:soon?60000:300000);
+}
 async function poll(){
-  if(demo===null){try{const r=await fetch('demo.json',{cache:'no-cache'});const c=r.ok?await r.json():null;demo=c&&c.on?c:false}catch(e){demo=false}
-    if(demo){g=demo.gw;await Promise.all(demo.games.map(async id=>{try{const x=await fetch(`${API}game/?${Q}&gameId=${id}`,{cache:'no-store'});if(x.ok)raw[id]=(await x.json()).game}catch(e){}}));
+  if(demo===null){try{const r=await fetch('demo.json',{cache:'no-cache'});let c=r.ok?await r.json():null;if(c?.mode=='real'&&Date.now()>Date.parse(c.until))c=c.after;demo=c&&c.on?c:false}catch(e){demo=false}
+    if(demo&&REAL()){g=demo.gw}
+    else if(demo){g=demo.gw;await Promise.all(demo.games.map(async id=>{try{const x=await fetch(`${API}game/?${Q}&gameId=${id}`,{cache:'no-store'});if(x.ok)raw[id]=(await x.json()).game}catch(e){}}));
       if(!Object.keys(raw).length){demo=false;g=S.cur||S.gws.at(-1)}}}
+  if(REAL())return realTick();
   if(demo)return demoTick();
   try{
     const r=await fetch(`${API}games/current/?${Q}&competitions=649`,{cache:'no-store'});if(!r.ok)throw 0;
