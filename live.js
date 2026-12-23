@@ -13,6 +13,25 @@ let S,g,timer=0,clock=0,games=[],det={},last=0,err='',seen=null,fresh=new Set(),
 let me=+(localStorage.getItem('rsl_me')||0),ac=null;
 // demo mode (demo.json): replays a finished round's real matches as if live, sped up, in waves
 let demo=null,raw={};
+// official fantasy live points through our Cloudflare proxy (the fantasy API blocks phones directly)
+const FAPI='https://yelo-fantasy.sa-1818-e23.workers.dev/';
+let OFF=null,OFX=null,offAt=0;const OSEEN={};
+async function offLoad(){if(demo&&!window.RSL_OFFTEST||Date.now()-offAt<45000)return;offAt=Date.now();
+  try{const [a,b]=await Promise.all([fetch(`${FAPI}event/${g}/live/?lite=1`,{cache:'no-store'}),fetch(`${FAPI}fixtures/?event=${g}`,{cache:'no-store'})]);
+    if(a.ok&&b.ok){OFF=await a.json();OFX=await b.json()}}catch(e){}}
+// corrections from the official numbers: assists 365 does not show (penalty won, deflections), fan MOTM,
+// official bonus once added; when the fantasy site marks the match finished, its total replaces the estimate
+function offFix(pid,f,gm,d,r){
+  const fx=OFX?.find(x=>x.team_h==f.h&&x.team_a==f.a),ex=fx&&OFF?.[pid]?.find(x=>x.fixture==fx.id);if(!ex)return r;
+  const sv=k=>ex.stats.find(s=>s.identifier==k),tot=ex.stats.reduce((a,s)=>a+(s.points||0),0),ob=sv('bonus')?.points||0;
+  const oa=sv('assists')?.value||0,ea=r.ev.filter(e=>e[0]=='assist').length;
+  for(let k=ea;k<oa;k++){const key=pid+':'+fx.id+':'+k;OSEEN[key]??=Math.max(1,Math.round(d.gameTime||90));
+    r.ev.push(['assist',{num:'f'+k,order:pid,gameTime:OSEEN[key],addedTime:0,gameTimeDisplay:OSEEN[key]+"'"},gm])}
+  if((fx.finished||fx.finished_provisional)&&(sv('minutes')?.value||0)>0){r.p=tot+(ob?0:r.bon||0);r.bon=ob||r.bon;r.ofc=1;return r}
+  if(oa>ea)r.p+=(oa-ea)*SC.assist;
+  r.p+=sv('fmmp')?.points||0;
+  if(ob){r.p+=ob-(r.bon||0);r.bon=ob}
+  return r}
 const esc=T.esc,nick=T.nick,pn=T.pn,pteam=T.pteam,ppos=T.ppos;
 const tidOf={};
 const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/ø/g,'o').replace(/ł/g,'l').replace(/[^a-z ]/g,' ').replace(/\b(al|el|bin|ibn)\b/g,' ').replace(/\s+/g,' ').trim();
@@ -88,7 +107,7 @@ function one(pid,f){
     p+=stat(lm,/^Big Chances Created$/i);
     p-=Math.floor(stat(lm,/^Big Chances Missed$/i)/2)}
   const bon=bonusOf(d)[m.id]||0;p+=bon;
-  return {st:live&&!subOut&&(lm?.status==1||subIn)?'live':'done',p,ev,mins,bon};
+  return offFix(pid,f,gm,d,{st:live&&!subOut&&(lm?.status==1||subIn)?'live':'done',p,ev,mins,bon});
 }
 
 // live auto-subs as the fantasy site will apply them: a starter whose matches are over without playing makes way
@@ -318,7 +337,7 @@ function team(rows,fd){
    ${mine.length?`<div class="box fd" style="margin-top:12px">${mine.map(x=>item(x)).join('')}</div>`:''}</div>`;
 }
 
-function demoTick(){
+function demoTick(){if(window.RSL_OFFTEST)offLoad();
   const ids=Object.keys(raw).sort((a,b)=>raw[a].startTime.localeCompare(raw[b].startTime)),per=Math.ceil(ids.length/3);
   const el=(Date.now()-Date.parse(demo.start))/60000*demo.speed,cyc=60*demo.speed;
   const t0=((el%cyc)+cyc)%cyc;games=[];det={};
@@ -356,6 +375,7 @@ async function poll(){
     const r=await fetch(`${API}games/current/?${Q}&competitions=649`,{cache:'no-store'});if(!r.ok)throw 0;
     games=(await r.json()).games||[];err='';
     const need=fixtures().filter(f=>f.game&&!f.dn&&(f.game.statusGroup==3||(f.game.statusGroup==4&&!det[f.game.id]?.done)));
+    offLoad();
     await Promise.all(need.map(async f=>{try{const x=await fetch(`${API}game/?${Q}&gameId=${f.game.id}`,{cache:'no-store'});if(x.ok){const d=(await x.json()).game;d.done=d.statusGroup==4;det[f.game.id]=d}}catch(e){}}));
   }catch(e){err=/github\.io$/.test(location.hostname)?'ما قدرت أوصل لنتايج المباريات، أعرض آخر نقاط رسمية':'gh'}
   last=Date.now();render();
