@@ -1,0 +1,4 @@
+# Cloudflare Worker: read-only proxy for official RSL Fantasy live points (code in worker/index.js)
+name = "yelo-fantasy"
+main = "worker/index.js"
+compatibility_date = "2026-12-01"
