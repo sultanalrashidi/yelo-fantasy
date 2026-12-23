@@ -18,13 +18,24 @@ export default {
     if (!rule) return new Response('not allowed', { status: 404, headers: CORS });
     const ev = url.searchParams.get('event');
     const qs = path === 'fixtures/' && ev && /^\d{1,2}$/.test(ev) ? `?event=${ev}` : '';
-    const key = new Request(UP + path + qs);
+    // lite=1 on live: only players with any stat, as {id: explain}, about a tenth of the size
+    const lite = path.startsWith('event/') && url.searchParams.get('lite') === '1';
+    const key = new Request(UP + path + qs + (lite ? '#lite' : ''));
     const cache = caches.default;
     let res = await cache.match(key);
     if (!res) {
       const up = await fetch(UP + path + qs, { headers: { 'User-Agent': 'Mozilla/5.0 (yelo-fantasy-live)', 'Accept': 'application/json' } });
       if (!up.ok) return new Response(`upstream ${up.status}`, { status: 502, headers: CORS });
-      res = new Response(up.body, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': `public, max-age=${rule[1]}` } });
+      let body = up.body;
+      if (lite) {
+        const j = await up.json(), o = {};
+        for (const e of j.elements || []) {
+          const ex = (e.explain || []).map(x => ({ fixture: x.fixture, stats: (x.stats || []).filter(st => st.value || st.points) })).filter(x => x.stats.length);
+          if (ex.length) o[e.id] = ex;
+        }
+        body = JSON.stringify(o);
+      }
+      res = new Response(body, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': `public, max-age=${rule[1]}` } });
       ctx.waitUntil(cache.put(key, res.clone()));
     }
     const out = new Response(res.body, res);
