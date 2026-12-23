@@ -1,0 +1,127 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//yelo-fantasy//RSL//AR
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:ددلاين فانتزي دوري روشن
+BEGIN:VEVENT
+UID:rsl-gw17@yelo-fantasy
+DTSTAMP:20260101T000000Z
+DTSTART:20261231T130500Z
+DURATION:PT15M
+SUMMARY:⏰ ددلاين الجولة 17 · فانتزي
+DESCRIPTION:عدّل تشكيلتك قبل يقفل الموقع. https://sultanalrashidi.github.io/yelo-fantasy/#live
+URL:https://sultanalrashidi.github.io/yelo-fantasy/#live
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-P1D
+DESCRIPTION:باقي يوم على ددلاين الجولة 17
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT3H
+DESCRIPTION:باقي 3 ساعات على ددلاين الجولة 17
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT1H
+DESCRIPTION:باقي ساعة على ددلاين الجولة 17
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:rsl-gw18@yelo-fantasy
+DTSTAMP:20260101T000000Z
+DTSTART:20270107T133000Z
+DURATION:PT15M
+SUMMARY:⏰ ددلاين الجولة 18 · فانتزي
+DESCRIPTION:عدّل تشكيلتك قبل يقفل الموقع. https://sultanalrashidi.github.io/yelo-fantasy/#live
+URL:https://sultanalrashidi.github.io/yelo-fantasy/#live
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-P1D
+DESCRIPTION:باقي يوم على ددلاين الجولة 18
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT3H
+DESCRIPTION:باقي 3 ساعات على ددلاين الجولة 18
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT1H
+DESCRIPTION:باقي ساعة على ددلاين الجولة 18
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:rsl-gw19@yelo-fantasy
+DTSTAMP:20260101T000000Z
+DTSTART:20270114T125500Z
+DURATION:PT15M
+SUMMARY:⏰ ددلاين الجولة 19 · فانتزي
+DESCRIPTION:عدّل تشكيلتك قبل يقفل الموقع. https://sultanalrashidi.github.io/yelo-fantasy/#live
+URL:https://sultanalrashidi.github.io/yelo-fantasy/#live
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-P1D
+DESCRIPTION:باقي يوم على ددلاين الجولة 19
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT3H
+DESCRIPTION:باقي 3 ساعات على ددلاين الجولة 19
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT1H
+DESCRIPTION:باقي ساعة على ددلاين الجولة 19
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:rsl-gw20@yelo-fantasy
+DTSTAMP:20260101T000000Z
+DTSTART:20270121T145000Z
+DURATION:PT15M
+SUMMARY:⏰ ددلاين الجولة 20 · فانتزي
+DESCRIPTION:عدّل تشكيلتك قبل يقفل الموقع. https://sultanalrashidi.github.io/yelo-fantasy/#live
+URL:https://sultanalrashidi.github.io/yelo-fantasy/#live
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-P1D
+DESCRIPTION:باقي يوم على ددلاين الجولة 20
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT3H
+DESCRIPTION:باقي 3 ساعات على ددلاين الجولة 20
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT1H
+DESCRIPTION:باقي ساعة على ددلاين الجولة 20
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:rsl-gw21@yelo-fantasy
+DTSTAMP:20260101T000000Z
+DTSTART:20270128T123500Z
+DURATION:PT15M
+SUMMARY:⏰ ددلاين الجولة 21 · فانتزي
+DESCRIPTION:عدّل تشكيلتك قبل يقفل الموقع. https://sultanalrashidi.github.io/yelo-fantasy/#live
+URL:https://sultanalrashidi.github.io/yelo-fantasy/#live
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-P1D
+DESCRIPTION:باقي يوم على ددلاين الجولة 21
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT3H
+DESCRIPTION:باقي 3 ساعات على ددلاين الجولة 21
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT1H
+DESCRIPTION:باقي ساعة على ددلاين الجولة 21
+END:VALARM
+END:VEVENT
+END:VCALENDAR
