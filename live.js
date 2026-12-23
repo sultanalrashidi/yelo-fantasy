@@ -135,7 +135,7 @@ function feed(rows){
     ow.forEach(o=>{if(o.m>=2&&pts>0)jab.push(`الكابتن شغّال يا ${nick(o.e)} 🔥`);else if(o.m>=2&&pts<0)jab.push(`كابتن ${nick(o.e)} يخرّب عليه 🤡`);else if(o.m==0&&pts>0)jab.push(`و${nick(o.e)} حاطه على الدكة 🙃`)});
     (sold[id]||[]).forEach(e=>{if(pts>0)jab.push(`${nick(e)} باعه هالجولة 😂`)});
     const uq=(own[id]||[]).length==1&&ow[0].m>0&&pts>0?ow[0]:null;
-    out.push({key,k,id,min:ev.gameTimeDisplay||Math.round(ev.gameTime)+"'",t:(gm._t0??Date.parse(gm.startTime))+(ev.gameTime+(ev.addedTime||0)/100+(ev.gameTime>45?15:0))*60000/(demo?demo.speed:1),gm,ow,pts,uq,jab:jab.slice(0,2)})}}
+    out.push({key,k,id,min:ev.gameTimeDisplay||Math.round(ev.gameTime)+"'",t:(gm._t0??Date.parse(gm.startTime))+(ev.gameTime+(ev.addedTime||0)/100+(ev.gameTime>45?15:0))*60000/(demo&&demo.speed||1),gm,ow,pts,uq,jab:jab.slice(0,2)})}}
   // 🧤 clean sheet gone: the first goal a team concedes costs its GK/DEF/MID owners their clean-sheet points
   const isOg=x=>/own/i.test((x.eventType?.subTypeName||'')+(x.eventType?.name||''));
   for(const f of fixtures()){const d=f.game&&det[f.game.id];if(!d)continue;
@@ -154,7 +154,7 @@ function feed(rows){
       ow.sort((p,q)=>p.d-q.d);const big=ow[0],hit=by.filter(e=>e!=big.e);
       jab.push(hit.length?`لاعب ${hit.slice(0,2).map(nick).join(' و')}${hit.length>2?' وغيرهم':''} سجل وطيّر الكلين شيت عن ${nick(big.e)} (${big.d}) 😂`:`أكبر متضرر ${nick(big.e)} (${big.d})`);
       out.push({key:f.game.id+':cs:'+side.id,k:'cs',tid,id:scorer?.id||null,min:g1.gameTimeDisplay||Math.round(g1.gameTime)+"'",
-        t:(f.game._t0??Date.parse(f.game.startTime))+(g1.gameTime+(g1.gameTime>45?15:0))*60000/(demo?demo.speed:1)+1,gm:f.game,ow,pts:-1,jab:jab.slice(0,3)})}}
+        t:(f.game._t0??Date.parse(f.game.startTime))+(g1.gameTime+(g1.gameTime>45?15:0))*60000/(demo&&demo.speed||1)+1,gm:f.game,ow,pts:-1,jab:jab.slice(0,3)})}}
   return out.sort((a,b)=>b.t-a.t);
 }
 
