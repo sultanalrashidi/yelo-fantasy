@@ -18,7 +18,7 @@ let S=null;
 const v2=document.createElement('div');v2.id='v2';
 document.querySelector('footer').before(v2);
 const tabs=document.createElement('nav');tabs.className='tabs';tabs.setAttribute('aria-label','الصفحات');
-tabs.innerHTML=`<a id="t1" href="#gw${latest}">الجولة <br>الحالية</a><a id="t2" href="#moves">الانتقالات</a><a id="t6" href="#live" class="lv">لايف</a><a id="t3" href="#team">الفرق</a><a id="t4" href="#h2h">مقارنة</a><a id="t5" href="#stats">الأرقام</a><a id="t7" href="#next">الجولة <br>الجاية</a>`;
+tabs.innerHTML=`<a id="t1" href="#gw${latest}">ملخص <br>الجولة</a><a id="t7" href="#next">الجولة <br>الجاية</a><a id="t5" href="#stats">الأرقام</a><a id="t6" href="#live" class="lv">لايف</a><a id="t3" href="#team">الفرق</a><a id="t4" href="#h2h">المقارنة</a>`;
 document.querySelector('.top .wrap').prepend(tabs);
 const setTab=id=>tabs.querySelectorAll('a').forEach(a=>{if(a.id===id){a.setAttribute('aria-current','page');const n=tabs.closest('nav')||tabs,r=a.getBoundingClientRect(),p=n.getBoundingClientRect();if(r.left<p.left||r.right>p.right)n.scrollBy({left:r.left-p.left-(p.width-r.width)/2})}else a.removeAttribute('aria-current')});
 
