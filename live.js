@@ -179,6 +179,9 @@ function alertMine(x){const o=x.ow.find(o=>o.e==me&&o.m>0);if(!o||!o.d)return nu
   if(navigator.userActivation?.hasBeenActive!==false)navigator.vibrate?.(o.d>0?[200,80,200]:[400]);beep(o.d>0);
   const t={cs:'🧤 طار الكلين شيت عنك',goal:'⚽ لاعبك سجل!',assist:'🅰️ لاعبك صنع!',og:'🙈 لاعبك سجل بالغلط',red:'🟥 لاعبك انطرد',yellow:'🟨 لاعبك أخذ إنذار',penmiss:'❌ لاعبك ضيّع بلنتي'}[x.k];
   return `<div class="toast mine ${o.d>0?'up':'dn'}"><b>${t} ${o.d>0?'+':''}${o.d}</b><span><bdi>${esc(x.k=='cs'?short(x.tid):pn(x.id))}</bdi> · <bdi dir="ltr">${esc(x.min)}</bdi></span></div>`}
+// everyone: sound and vibration for any league event
+function ping(x){const up=x.k=='goal'||x.k=='assist';
+  if(navigator.userActivation?.hasBeenActive!==false)navigator.vibrate?.(up?[200,80,200]:[400]);beep(up)}
 // 5. who wins the round, who is the مرقعة, and what it takes
 function race(rows,allDone){
   const s=[...rows].sort((a,b)=>b.net-a.net),top=s[0],bot=s.at(-1),left=r=>r.c.left+r.c.live,pl=n=>n==1?'لاعب واحد':n==2?'لاعبين':n+' لاعبين';
@@ -218,8 +221,8 @@ function render(){
   const anyLive=fixtures().some(f=>f.game?.statusGroup==3);
   let h=head(anyLive?'المباريات شغالة':allDone?(T.isFinal(g)&&!demo?'الجولة انتهت ونقاطها رسمية':'المباريات خلصت، النقاط تنتظر اعتماد موقع الفانتزي'):'ما فيه مباراة شغالة الحين')+`<div class="wrap pull">${strip(rows)}${mxPanel(rows)}`;
   const nw=fd.filter(x=>fresh.has(x.key)),mx=me&&nw.find(x=>x.ow.some(o=>o.e==me&&o.m>0&&o.d)),mine=mx&&alertMine(mx);
-  if(mine)h+=mine;else if(nw[0])h+=`<div class="toast">${item(nw[0],1)}</div>`;
-  h+=`<div class="mybar"><label>فريقي <select id="me"><option value="0">—</option>${rows.map(r=>`<option value="${r.e}"${r.e==me?' selected':''}>${esc(nick(r.e))}</option>`).join('')}</select></label><button type="button" id="snd" aria-pressed="${localStorage.getItem('rsl_snd')=='1'}">${localStorage.getItem('rsl_snd')=='1'?'🔔 الصوت شغال':'🔕 شغّل الصوت'}</button><button type="button" id="shot">📸 صورة للقروب</button></div>`;
+  if(mine)h+=mine;else if(nw[0]){if(me==-1)ping(nw[0]);h+=`<div class="toast">${item(nw[0],1)}</div>`}
+  h+=`<div class="mybar"><label>فريقي <select id="me"><option value="0">—</option><option value="-1"${me==-1?' selected':''}>📣 الكل</option>${rows.map(r=>`<option value="${r.e}"${r.e==me?' selected':''}>${esc(nick(r.e))}</option>`).join('')}</select></label><button type="button" id="snd" aria-pressed="${localStorage.getItem('rsl_snd')=='1'}">${localStorage.getItem('rsl_snd')=='1'?'🔔 الصوت شغال':'🔕 شغّل الصوت'}</button><button type="button" id="shot">📸 صورة للقروب</button></div>`;
   h+=race(rows,allDone);
   h+=`<div class="box lt"><table><thead><tr><th>#</th><th>اللاعب</th><th>الجولة</th><th>المجموع</th></tr></thead><tbody>${rows.map(r=>{const d=r.was-r.rank;
     return `<tr data-e="${r.e}"${r.e==me?' class="me"':''}><td class="n">${r.rank}${d>0?`<span class="mv u">▲${d}</span>`:d<0?`<span class="mv d">▼${-d}</span>`:''}</td><td class="who"><b>${esc(nick(r.e))}${r.net==hi?' <em class="w">بطل</em>':r.net==lo?' <em class="l">مرقعة</em>':''}</b><span>✓${r.c.done} · ▶${r.c.live} · ⏳${r.c.left}${r.cap.length?` · C ${r.cap.map(x=>`<bdi>${esc(pn(x.id))}</bdi> ${x.v}`).join(' + ')}`:''}${r.subs.length?` · ↑ ${r.subs.map(([i])=>`<bdi>${esc(pn(i))}</bdi>`).join('، ')}`:''}${r.burn?` · 🔥 دكة ${r.burn}`:''}</span></td><td class="n big">${r.net}${r.hit?`<small>-${r.hit}</small>`:''}</td><td class="n">${T.num(r.total)}</td></tr>`}).join('')}</tbody></table>
