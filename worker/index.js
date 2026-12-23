@@ -20,7 +20,7 @@ export default {
     const qs = path === 'fixtures/' && ev && /^\d{1,2}$/.test(ev) ? `?event=${ev}` : '';
     // lite=1 on live: only players with any stat, as {id: explain}, about a tenth of the size
     const lite = path.startsWith('event/') && url.searchParams.get('lite') === '1';
-    const key = new Request(UP + path + qs + (lite ? '#lite' : ''));
+    const key = new Request(UP + path + qs + (lite ? '?lite=1' : ''));
     const cache = caches.default;
     let res = await cache.match(key);
     if (!res) {
