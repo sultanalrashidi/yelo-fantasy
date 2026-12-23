@@ -219,7 +219,7 @@ function render(){
   if(view.e)return team(rows,fd);
   const nets=rows.map(r=>r.net),hi=Math.max(...nets),lo=Math.min(...nets);
   const anyLive=fixtures().some(f=>f.game?.statusGroup==3);
-  let h=head(anyLive?'المباريات شغالة':allDone?(T.isFinal(g)&&!demo?'الجولة انتهت ونقاطها رسمية':'المباريات خلصت، النقاط تنتظر اعتماد موقع الفانتزي'):'ما فيه مباراة شغالة الحين')+`<div class="wrap pull">${anyLive?'':nextBox(1)}${strip(rows)}${mxPanel(rows)}`;
+  let h=head(anyLive?'المباريات شغالة':allDone?(T.isFinal(g)&&!demo?'الجولة انتهت ونقاطها رسمية':'المباريات خلصت، النقاط تنتظر اعتماد موقع الفانتزي'):'ما فيه مباراة شغالة الحين')+`<div class="wrap pull">${strip(rows)}${mxPanel(rows)}`;
   const nw=fd.filter(x=>fresh.has(x.key)),mx=me&&nw.find(x=>x.ow.some(o=>o.e==me&&o.m>0&&o.d)),mine=mx&&alertMine(mx);
   if(mine)h+=mine;else if(nw[0]){if(me==-1)ping(nw[0]);h+=`<div class="toast">${item(nw[0],1)}</div>`}
   h+=`<div class="mybar"><label>فريقي <select id="me"><option value="0">—</option><option value="-1"${me==-1?' selected':''}>📣 الكل</option>${rows.map(r=>`<option value="${r.e}"${r.e==me?' selected':''}>${esc(nick(r.e))}</option>`).join('')}</select></label><button type="button" id="snd" aria-pressed="${localStorage.getItem('rsl_snd')=='1'}">${localStorage.getItem('rsl_snd')=='1'?'🔔 الصوت شغال':'🔕 شغّل الصوت'}</button><button type="button" id="shot">📸 صورة للقروب</button></div>`;
@@ -229,26 +229,33 @@ function render(){
    <p class="hint">✓ لعبوا · ▶ يلعبون الحين · ⏳ باقي لهم. ↑ دخل من الدكة · 🔥 نقاط انحرقت على الدكة. النقاط تقديرية للمباريات اللي ما اعتمدها موقع الفانتزي، والبونص متوقع من تقييم اللاعبين. اضغط على أي اسم تشوف تشكيلته لايف.</p></div></div>`;
   h+=`<section><div class="wrap"><h2>الأخبار العاجلة</h2>${fd.length?`<div class="box fd">${fd.map(x=>item(x)).join('')}</div>`:'<div class="box"><p class="nt m" style="margin:0">للحين ما صار شي يخص لاعبينكم.</p></div>'}</div></section>`;
   h+=duel(rows);
-  if(anyLive)h+=`<div class="wrap">${nextBox()}</div>`;
   T.v2.innerHTML=h;fresh.clear();
 }
 // next round: countdown to the deadline, fixtures, doubles, blanks and postponed matches
 const day=iso=>new Date(iso).toLocaleString('ar-SA-u-nu-latn-ca-gregory',{weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit',timeZone:'Asia/Riyadh'});
 const BIG=new Set(['HIL','NAS','AHL','ITT']);
-function nextBox(top){const n=S.next,dl=S.dl?.[n],nf=[...(S.fx?.[n]||[])].sort((a,b)=>a[2].localeCompare(b[2]));
-  if(!n||!nf.length||(dl&&Date.parse(dl)<Date.now()))return '';
+const tn=t=>`<span class="tnm">${badge(t)}<b>${esc(S.teams[t]?.[0]||'')}</b></span>`;
+const hm=iso=>new Date(iso).toLocaleString('ar-SA-u-nu-latn',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Riyadh'});
+const dayOnly=iso=>new Date(iso).toLocaleString('ar-SA-u-nu-latn-ca-gregory',{weekday:'long',day:'numeric',month:'long',timeZone:'Asia/Riyadh'});
+function nextPage(){S=T.S;T.setTab('t7');const n=S.next,dl=S.dl?.[n],nf=[...(S.fx?.[n]||[])].sort((a,b)=>a[2].localeCompare(b[2]));
+  const vh=sub=>`<div class="vh"><div class="wrap"><h1>الجولة ${n||''} الجاية</h1><p class="sub">${sub}</p></div></div>`;
+  if(!n||!nf.length){T.v2.innerHTML=vh('للحين ما نزلت مباريات الجولة الجاية')+'<div class="wrap pull"><div class="box"><p class="nt m" style="margin:0">ارجع بعدين.</p></div></div>';return}
+  const open=dl&&Date.parse(dl)>Date.now();
   const rn=k=>+k==n?'هالجولة':'الجولة '+k,notes=[];
   Object.entries(S.ahead||{}).forEach(([k,x])=>{
-    if(x.d.length)notes.push(`🔥 ${rn(k)} فيها دبل: ${x.d.map(badge).join(' ')} يلعبون مرتين، لاعبينهم ذهب.`);
-    if(x.b.length)notes.push(`🚫 ${rn(k)} ${x.b.map(badge).join(' ')} ما يلعبون، اللي عنده منهم يحسب حسابه.`)});
-  if(S.uns?.length)notes.push(`⏸️ مباريات مؤجلة ما لها موعد: ${S.uns.map(([h,a])=>`${badge(h)} ضد ${badge(a)}`).join('، ')}. أول ما تنحط بجولة يصير فيها دبل للفريقين.`);
-  nf.filter(([h,a])=>BIG.has(short(h))&&BIG.has(short(a))).forEach(([h,a,ko])=>notes.push(`⭐ قمة الجولة: ${badge(h)} ضد ${badge(a)}، ${esc(when(ko))}.`));
-  return `<section class="nxb${top?' top':''}"><div class="box"><h2>الجولة ${n} الجاية</h2>
-   ${dl?`<div class="cdn" data-cd="${dl}" role="timer" aria-label="الوقت الباقي على الددلاين">${cdHTML(dl)}</div><p class="nt m">الددلاين ${esc(day(dl))}، بعده ما تقدر تغير شي.</p>`:''}
-   ${notes.length?`<ul class="nnotes">${notes.map(x=>`<li>${x}</li>`).join('')}</ul>`:'<p class="nt m">ما فيه دبل ولا مباريات مؤجلة هالجولة.</p>'}
-   <div class="nx">${nf.map(([h,a,ko])=>`<div>${badge(h)}<span>${esc(when(ko))}</span>${badge(a)}</div>`).join('')}</div>
-   <div class="calb"><a class="cal" href="webcal://sultanalrashidi.github.io/yelo-fantasy/rsl.ics">🔔 ذكّرني بالجوال</a><a class="cal2" href="rsl.ics" download="rsl.ics">أو حمّل الملف</a></div>
-   <p class="hint">يضيف كل ددلاين لتقويم جوالك، ويجيك تنبيه قبله بيوم و3 ساعات وساعة حتى لو الموقع مسكّر. بالآيفون لا تشغّل "حذف التنبيهات" وقت الاشتراك.</p></div></section>`}
+    if(x.d.length)notes.push(`🔥 ${rn(k)} فيها دبل: ${x.d.map(tn).join(' و')} يلعبون مرتين، لاعبينهم ذهب.`);
+    if(x.b.length)notes.push(`🚫 ${rn(k)} ${x.b.map(tn).join(' و')} ما يلعبون، اللي عنده منهم يحسب حسابه.`)});
+  if(S.uns?.length)notes.push(`⏸️ مباريات مؤجلة ما لها موعد: ${S.uns.map(([h,a])=>`${tn(h)} ضد ${tn(a)}`).join('، ')}. أول ما تنحط بجولة يصير فيها دبل للفريقين.`);
+  nf.filter(([h,a])=>BIG.has(short(h))&&BIG.has(short(a))).forEach(([h,a,ko])=>notes.push(`⭐ قمة الجولة: ${tn(h)} ضد ${tn(a)}، ${esc(when(ko))}.`));
+  const days=[];nf.forEach(f=>{const d=dayOnly(f[2]);(days.at(-1)?.[0]==d?days.at(-1)[1]:(days.push([d,[]]),days.at(-1)[1])).push(f)});
+  T.v2.innerHTML=vh(open?`الددلاين ${esc(day(dl))}`:'الددلاين راح، الجولة بدت')+`<div class="wrap pull">
+   ${open?`<div class="box nxb"><p class="nt" style="margin:0 0 10px;font-weight:700">⏳ باقي على الددلاين</p><div class="cdn" data-cd="${dl}" role="timer" aria-label="الوقت الباقي على الددلاين">${cdHTML(dl)}</div><p class="nt m">بعده ما تقدر تغير تشكيلتك ولا تسوي انتقالات.</p>
+     <div class="calb"><a class="cal" href="webcal://sultanalrashidi.github.io/yelo-fantasy/rsl.ics">🔔 ذكّرني بالجوال</a><a class="cal2" href="rsl.ics" download="rsl.ics">أو حمّل الملف</a></div>
+     <p class="hint">يضيف كل ددلاين لتقويم جوالك، ويجيك تنبيه قبله بيوم و3 ساعات وساعة حتى لو الموقع مسكّر. بالآيفون لا تشغّل "حذف التنبيهات" وقت الاشتراك.</p></div>`:''}
+  </div>
+  <section><div class="wrap"><h2>انتبه</h2><div class="box">${notes.length?`<ul class="nnotes">${notes.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}${!(S.uns?.length||Object.keys(S.ahead||{}).length)?'<p class="nt m"'+(notes.length?'':' style="margin:0"')+'>ما فيه دبل ولا فرق غايبة ولا مباريات مؤجلة بالجولات الجاية.</p>':''}</div></div></section>
+  <section><div class="wrap"><h2>المباريات</h2>${days.map(([d,fs])=>`<div class="box fxd"><p class="fxdh">${esc(d)}</p>${fs.map(([h,a,ko])=>`<div class="fxr${BIG.has(short(h))&&BIG.has(short(a))?' big':''}">${tn(h)}<span class="fxt">${esc(hm(ko))}</span>${tn(a)}</div>`).join('')}</div>`).join('')}</div></section>`;
+  scrollTo(0,0)}
 function cdHTML(dl){let s=Math.max(0,Math.floor((Date.parse(dl)-Date.now())/1000));const u=[[Math.floor(s/86400),'يوم'],[Math.floor(s/3600)%24,'ساعة'],[Math.floor(s/60)%60,'دقيقة'],[s%60,'ثانية']];
   return u.map(([v,l])=>`<span><b>${String(v).padStart(2,'0')}</b><i>${l}</i></span>`).join('')}
 setInterval(()=>document.querySelectorAll('[data-cd]').forEach(el=>{el.innerHTML=el.classList.contains('cdl')?cdLine(el.dataset.cd):cdHTML(el.dataset.cd)}),1000);
@@ -257,7 +264,7 @@ function cdLine(dl){const s=Math.max(0,Math.floor((Date.parse(dl)-Date.now())/10
 // small banner on the round page
 (async()=>{const el=document.getElementById('nxt');if(!el||!(await T.load()))return;S=S||T.S;const dl=S.dl?.[S.next];
   if(!dl||Date.parse(dl)<Date.now())return;const dbl=S.ahead?.[S.next]?.d?.length;
-  el.innerHTML=`<span class="cdl" data-cd="${dl}">${cdLine(dl)}</span>${dbl?' · 🔥 فيها دبل':''}<em>التفاصيل ←</em>`;el.hidden=false})();
+  el.href='#next';el.innerHTML=`<span class="cdl" data-cd="${dl}">${cdLine(dl)}</span>${dbl?' · 🔥 فيها دبل':''}<em>الجولة الجاية ←</em>`;el.hidden=false})();
 // players of one match that someone in the league owns, opened by tapping the match
 function mxPanel(rows){
   if(!view.mx)return '';const [h,a]=view.mx.split('-').map(Number),f=fixtures().find(x=>x.h==h&&x.a==a);if(!f)return '';
@@ -343,6 +350,7 @@ window.RSLlive={
     if(last&&Date.now()-last<14000){render();clearTimeout(timer);timer=setTimeout(poll,15000-(Date.now()-last))}else{T.v2.innerHTML=head('جاري التحميل');poll()}
     clearInterval(clock);clock=setInterval(()=>{const a=document.getElementById('ago');if(a)a.textContent='آخر تحديث '+ago()},1000);
   },
+  next(){nextPage()},
   stop(){clearTimeout(timer);clearInterval(clock);timer=0},
   est:id=>est(id),
   replay(){seen=new Set();render()}
