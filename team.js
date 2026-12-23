@@ -224,7 +224,7 @@ function stats(){
   </div></div>
   <section><div class="wrap"><h2>فلتات الموسم</h2><div class="rg">${fame}</div></div></section>
   <section><div class="wrap"><h2>سواد الوجه</h2><div class="rg">${shame}</div></div></section>
-  <section><div class="wrap"><h2>الضربات الفريدة</h2><p class="hint" style="margin:-4px 0 10px">الضربة الفريدة: لاعب أساسي محد بالقروب يملكه إلا شخص واحد بتلك الجولة. كل نقطة يجيبها تروح له لحاله وتوسّع الفارق بينه وبين الباقين.</p>
+  <section><div class="wrap"><h2>المستحنكين</h2><p class="hint" style="margin:-4px 0 10px">الضربة الفريدة: لاعب أساسي محد بالقروب يملكه إلا شخص واحد بتلك الجولة. كل نقطة يجيبها تروح له لحاله وتوسّع الفارق بينه وبين الباقين.</p>
    <div class="box"><p class="nt" style="margin-top:0;font-weight:700">أقوى 10 ضربات فريدة</p>${hits.slice(0,10).map((x,i)=>`<div class="dh"><span class="dn">${i+1}</span><div class="sh sm" style="background:${kit(pteam(x.id))[0]};color:${kit(pteam(x.id))[1]};border-color:${kit(pteam(x.id))[2]}">${esc(S.teams[pteam(x.id)]?.[1]||'')}</div><div class="dt"><div class="dp"><bdi>${esc(pn(x.id))}</bdi>${x.m>1?' <span class="cv2">كابتن</span>':''}</div><p>${lnk(x.e,x.g)} لحاله كان يملكه بالجولة ${x.g}. جاب له ${x.v} نقطة${x.m>1?` (${pts(x.g,x.id)} × ${x.m})`:''} ما أخذها أحد غيره، وجولته كانت ${net(x.e,x.g)} نقطة${RG[x.g]?.champ==x.e?' وطلع <b>بطل الجولة</b>':`، المركز ${x.r} من ${x.n} بالجولة`}.</p></div><b class="dv">${x.v}</b></div>`).join('')}</div>
    <h3 class="h3">مين استفاد أكثر</h3>
    ${tl.map((x,i)=>{const pl=Object.entries(x.pl||{}).sort((a,b)=>b[1]-a[1]);const best=hits.find(y=>y.e==x.e);return `<div class="box du"><div class="mh"><a href="#team-${x.e}">${i+1}. ${esc(nick(x.e))}</a><span class="rk"><b>${x.v}</b> نقطة فريدة</span></div>
