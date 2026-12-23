@@ -328,6 +328,7 @@ function demoTick(){
     games.push(d);if(st>2)det[id]=d});
   last=Date.now();render();clearTimeout(timer);timer=setTimeout(demoTick,4000);
 }
+const LIVE_MS=5000; // refresh every 5s while a match is live (15s after an error)
 // real-match test (demo.json mode "real"): one real match polled live, nothing counts
 async function realTick(){
   if(Date.now()>Date.parse(demo.until)){demo=null;games=[];det={};seen=null;g=S.cur||S.gws.at(-1);return poll()}
@@ -336,7 +337,7 @@ async function realTick(){
   catch(e){err=/github\.io$/.test(location.hostname)?'ما قدرت أوصل لنتيجة المباراة، أحاول مرة ثانية':'gh'}
   last=Date.now();render();
   const live=games.some(d=>d.statusGroup==3),soon=games.some(d=>d.statusGroup<3&&Date.parse(d.startTime)-Date.now()<2*3600e3);
-  clearTimeout(timer);timer=setTimeout(realTick,live?15000:soon?60000:300000);
+  clearTimeout(timer);timer=setTimeout(realTick,live?(err?15000:LIVE_MS):soon?60000:300000);
 }
 async function poll(){
   if(demo===null){try{const r=await fetch('demo.json',{cache:'no-cache'});let c=r.ok?await r.json():null;if(c?.mode=='real'&&Date.now()>Date.parse(c.until))c=c.after;demo=c&&c.on?c:false}catch(e){demo=false}
@@ -353,14 +354,14 @@ async function poll(){
   }catch(e){err=/github\.io$/.test(location.hostname)?'ما قدرت أوصل لنتايج المباريات، أعرض آخر نقاط رسمية':'gh'}
   last=Date.now();render();
   const live=fixtures().some(f=>f.game?.statusGroup==3),soon=fixtures().some(f=>!f.dn&&Date.parse(f.ko)-Date.now()<2*3600e3&&Date.parse(f.ko)>Date.now()-3*3600e3);
-  clearTimeout(timer);timer=setTimeout(poll,live?15000:soon?60000:300000);
+  clearTimeout(timer);timer=setTimeout(poll,live?(err?15000:LIVE_MS):soon?60000:300000);
 }
 
 window.RSLlive={
   start(e){S=T.S;g=demo?demo.gw:(S.cur||S.gws.at(-1));T.setTab('t6');
     for(const [k,v] of Object.entries(T365)){const t=Object.entries(S.teams).find(([,x])=>x[1]==v);if(t)tidOf[k]=+t[0]}
     view.e=e||0;
-    if(last&&Date.now()-last<14000){render();clearTimeout(timer);timer=setTimeout(poll,15000-(Date.now()-last))}else{T.v2.innerHTML=head('جاري التحميل');poll()}
+    if(last&&Date.now()-last<LIVE_MS){render();clearTimeout(timer);timer=setTimeout(poll,LIVE_MS-(Date.now()-last))}else{T.v2.innerHTML=head('جاري التحميل');poll()}
     clearInterval(clock);clock=setInterval(()=>{const a=document.getElementById('ago');if(a)a.textContent='آخر تحديث '+ago()},1000);
   },
   next(){nextPage()},
@@ -378,6 +379,6 @@ T.v2.addEventListener('click',ev=>{
   if(ev.target.closest('#snd')){const on=localStorage.getItem('rsl_snd')!='1';localStorage.setItem('rsl_snd',on?'1':'0');if(on){audio();beep(true);navigator.vibrate?.(120)}render()}
   if(ev.target.closest('#shot'))shareImg();
   if(localStorage.getItem('rsl_snd')=='1')audio()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&timer&&Date.now()-last>15000){clearTimeout(timer);poll()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&timer&&Date.now()-last>LIVE_MS){clearTimeout(timer);poll()}});
 if(/^#live/.test(location.hash))dispatchEvent(new HashChangeEvent('hashchange'));
 }
