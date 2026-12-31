@@ -322,4 +322,24 @@ document.addEventListener('click',ev=>{
 });
 addEventListener('hashchange',route);
 route();
+
+// home-screen apps have no refresh button: when the app comes back (and every 5 minutes) look for a newer
+// page or newer squads.json and reload once if there is one. The hash keeps the visitor on the same tab.
+const stamps=t=>(t.match(/(?:team\.css|team\.js|live\.js)\?v=\w+/g)||[]).sort().join();
+const myStamps=()=>stamps([...document.querySelectorAll('link[href],script[src]')].map(x=>x.getAttribute('href')||x.getAttribute('src')).join(' '));
+let checked=Date.now();
+async function checkNew(){
+  if(document.hidden||Date.now()-checked<30000)return;checked=Date.now();
+  try{
+    const [a,b]=await Promise.all([fetch(location.pathname,{cache:'no-cache'}),fetch('squads.json',{cache:'no-cache'})]);if(!a.ok||!b.ok)return;
+    const html=await a.text(),sq=await b.json(),st=stamps(html);if(!st)return;
+    const data=new DOMParser().parseFromString(html,'text/html').getElementById('data')?.textContent;
+    if(st==myStamps()&&data==document.getElementById('data').textContent&&(!S||sq.updated==S.updated))return;
+    const key=st+'|'+sq.updated+'|'+(data||'').length;
+    if(sessionStorage.getItem('rsl_new')==key)return; // already reloaded for this version: never loop
+    sessionStorage.setItem('rsl_new',key);location.reload();
+  }catch(e){}
+}
+if(/github\.io$|^localhost$/.test(location.hostname)){
+  document.addEventListener('visibilitychange',checkNew);addEventListener('pageshow',checkNew);setInterval(checkNew,300000)}
 }
