@@ -34,6 +34,8 @@ function offFix(pid,f,gm,d,r){
   return r}
 const esc=T.esc,nick=T.nick,pn=T.pn,pteam=T.pteam,ppos=T.ppos;
 const tidOf={};
+// 365Scores keeps a goal cancelled by VAR in the list as "Goal Disallowed": it is not a goal
+const isGoal=x=>/goal/i.test(x.eventType?.name||'')&&!/disallow|cancel/i.test(x.eventType.name);
 const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/ø/g,'o').replace(/ł/g,'l').replace(/[^a-z ]/g,' ').replace(/\b(al|el|bin|ibn)\b/g,' ').replace(/\s+/g,' ').trim();
 
 const REAL=()=>demo?.mode=='real';
@@ -88,8 +90,8 @@ function one(pid,f){
   if(!mins)return {st:live&&lm?.status!=1&&!subOut?'bench':'dnp',p:0,ev:[]};
   let p=mins>=60?2:1;
   for(const x of evs){const n=x.eventType?.name||'',sub=x.eventType?.subTypeName||'';
-    if(/goal/i.test(n)&&!/own/i.test(sub+n)&&x.playerId==m.id){p+=SC.goal[pos];ev.push(['goal',x,gm])}
-    else if(/goal/i.test(n)&&!/own/i.test(sub+n)&&(x.extraPlayers||[])[0]==m.id){p+=SC.assist;ev.push(['assist',x,gm])}
+    if(isGoal(x)&&!/own/i.test(sub+n)&&x.playerId==m.id){p+=SC.goal[pos];ev.push(['goal',x,gm])}
+    else if(isGoal(x)&&!/own/i.test(sub+n)&&(x.extraPlayers||[])[0]==m.id){p+=SC.assist;ev.push(['assist',x,gm])}
     else if(/own/i.test(sub+n)&&x.playerId==m.id){p+=SC.og;ev.push(['og',x,gm])}
     else if(/red/i.test(n)&&x.playerId==m.id){p+=SC.red;ev.push(['red',x,gm])}
     else if(/yellow/i.test(n)&&x.playerId==m.id){p+=SC.yellow;ev.push(['yellow',x,gm])}
@@ -158,7 +160,7 @@ function feed(rows){
   // 🧤 clean sheet gone: the first goal a team concedes costs its GK/DEF/MID owners their clean-sheet points
   const isOg=x=>/own/i.test((x.eventType?.subTypeName||'')+(x.eventType?.name||''));
   for(const f of fixtures()){const d=f.game&&det[f.game.id];if(!d)continue;
-    const goals=(d.events||[]).filter(x=>/goal/i.test(x.eventType?.name||'')).sort((a,b)=>a.gameTime-b.gameTime);
+    const goals=(d.events||[]).filter(x=>isGoal(x)).sort((a,b)=>a.gameTime-b.gameTime);
     for(const side of [d.homeCompetitor,d.awayCompetitor]){const tid=tidOf[side.id];if(!tid)continue;
       const g1=goals.find(x=>isOg(x)?x.competitorId==side.id:x.competitorId!=side.id);if(!g1)continue;
       const lost={};
@@ -193,7 +195,7 @@ function strip(rows){
 // goal summary under the score: scorer, minute and assist (from 365 events)
 function scorers(gm){if(!gm||gm.statusGroup<3)return '';const d=det[gm.id]||gm,M={};(d.members||[]).forEach(m=>M[m.id]=m);
   const nm=id=>{const m=M[id];return m?esc(m.shortName||m.name):''};
-  const gs=(d.events||[]).filter(x=>/goal/i.test(x.eventType?.name||'')).sort((a,b)=>a.gameTime-b.gameTime);if(!gs.length)return '';
+  const gs=(d.events||[]).filter(x=>isGoal(x)).sort((a,b)=>a.gameTime-b.gameTime);if(!gs.length)return '';
   return `<div class="mg">${gs.map(x=>{const og=/own/i.test((x.eventType?.subTypeName||'')+(x.eventType?.name||'')),pen=/pen/i.test(x.eventType?.subTypeName||''),a=(x.extraPlayers||[])[0],tm=tidOf[x.competitorId];
     return `<div><b>⚽ <bdi>${nm(x.playerId)||'هدف'}</bdi>${og?' (عكسي)':pen?' (بلنتي)':''} <bdi dir="ltr">${Math.ceil(x.gameTime)}'</bdi>${tm?` <small>${esc(short(tm))}</small>`:''}</b>${a&&!og&&nm(a)?`<span>صناعة <bdi>${nm(a)}</bdi></span>`:''}</div>`}).join('')}</div>`}
 
@@ -351,7 +353,7 @@ function demoTick(){if(window.RSL_OFFTEST)offLoad();
     // m: simulated minutes since kick-off; 45-60 is half time
     const dm=m<=0?0:m<45?m:m<60?45:Math.min(90,m-15),st=m<=0?2:m<105?3:4,frac=dm/90;
     const evs=(r.events||[]).filter(x=>x.gameTime<=dm||st==4);
-    const og=x=>/own/i.test((x.eventType?.subTypeName||'')+x.eventType?.name),sc=c=>evs.filter(x=>/goal/i.test(x.eventType?.name)&&(og(x)?x.competitorId!=c.id:x.competitorId==c.id)).length;
+    const og=x=>/own/i.test((x.eventType?.subTypeName||'')+x.eventType?.name),sc=c=>evs.filter(x=>isGoal(x)&&(og(x)?x.competitorId!=c.id:x.competitorId==c.id)).length;
     const comp=c=>({...c,score:st==2?-1:st==4?c.score:Math.min(c.score,sc(c)),lineups:c.lineups&&{...c.lineups,members:(c.lineups.members||[]).map(mb=>{const mins=parseFloat(String(mb.stats?.find(x=>/^Minutes$/i.test(x.name))?.value||0));
       const nm=st==4?mins:mb.status==1?Math.min(mins,dm):Math.max(0,Math.min(mins,dm-(90-mins)));
       return {...mb,stats:(mb.stats||[]).map(x=>/^Minutes$/i.test(x.name)?{...x,value:nm+"'"}:/^\d+(\.\d+)?$|^\d+\//.test(String(x.value))&&st!=4?{...x,value:String(Math.floor(parseFloat(String(x.value))*frac))}:x)}})}});
