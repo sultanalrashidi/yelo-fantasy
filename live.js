@@ -37,7 +37,7 @@ const tidOf={};
 const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/ø/g,'o').replace(/ł/g,'l').replace(/[^a-z ]/g,' ').replace(/\b(al|el|bin|ibn)\b/g,' ').replace(/\s+/g,' ').trim();
 
 const REAL=()=>demo?.mode=='real';
-function fixtures(){if(REAL())return games.map(d=>({h:tidOf[d.homeCompetitor.id],a:tidOf[d.awayCompetitor.id],ko:d.startTime,st:false,dn:false,game:d}));return (S.fx?.[g]||[]).map(([h,a,ko,st,dn])=>({h,a,ko,st,dn:demo?false:dn,game:games.find(x=>tidOf[x.homeCompetitor.id]==h&&tidOf[x.awayCompetitor.id]==a)}))}
+function fixtures(){if(REAL())return games.map(d=>({h:tidOf[d.homeCompetitor.id],a:tidOf[d.awayCompetitor.id],ko:d.startTime,st:false,dn:false,game:d}));return (S.fx?.[g]||[]).map(([h,a,ko,st,dn,hs,as])=>({h,a,ko,st,hs,as,dn:demo?false:dn,game:games.find(x=>tidOf[x.homeCompetitor.id]==h&&tidOf[x.awayCompetitor.id]==a)}))}
 
 // match a fantasy player to a 365 squad member of the same club
 function member(pid,gm,d){
@@ -186,7 +186,7 @@ const ST={done:['✓','لعب'],dnp:['✗','ما لعب'],live:['▶','يلعب'
 function strip(rows){
   const owned={};rows.forEach(r=>r.pl.forEach(x=>{if(x.m>0)owned[pteam(x.id)]=(owned[pteam(x.id)]||new Set()).add(x.id)}));
   return `<div class="mx">${fixtures().sort((a,b)=>a.ko.localeCompare(b.ko)).map(f=>{const gm=f.game,lv=gm?.statusGroup==3,dn=f.dn||gm?.statusGroup==4;
-    const sc=gm&&gm.statusGroup>=3?`${gm.homeCompetitor.score} - ${gm.awayCompetitor.score}`:'–';const n=(owned[f.h]?.size||0)+(owned[f.a]?.size||0);
+    const sc=gm&&gm.statusGroup>=3?`${gm.homeCompetitor.score} - ${gm.awayCompetitor.score}`:f.dn&&f.hs!=null?`${f.hs} - ${f.as}`:'–';const n=(owned[f.h]?.size||0)+(owned[f.a]?.size||0);
     const k=f.h+'-'+f.a;
     return `<div class="mc${lv?' on':''}${view.mx==k?' sel':''}" data-k="${k}" role="button" tabindex="0" aria-expanded="${view.mx==k}"><div class="mt">${badge(f.h)}<b>${sc}</b>${badge(f.a)}</div><div class="ms">${lv?`<i class="pulse"></i><bdi dir="ltr">${esc(gm.gameTimeDisplay||'')}</bdi>`:dn?'انتهت':demo&&gm&&!REAL()?`تبدأ بعد ${gm._in} د`:esc(when(f.ko))}</div>${scorers(gm)}${n?`<div class="mo">${n} من لاعبيكم</div>`:''}</div>`}).join('')}</div>`;
 }
@@ -238,7 +238,13 @@ async function shareImg(){
   else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;a.click()}
 }
 
+// a redraw must not move the sideways rows (matches, teams) back to their start
 function render(){
+  const pos=['.mx','.chips'].map(q=>[q,T.v2.querySelector(q)?.scrollLeft||0]);
+  draw();
+  pos.forEach(([q,x])=>{const el=x&&T.v2.querySelector(q);if(el)el.scrollLeft=x});
+}
+function draw(){
   if(!S.picks[g]||!Object.keys(S.picks[g]).length){T.v2.innerHTML=head('التشكيلات تطلع بعد ديدلاين الجولة')+`<div class="wrap pull">${strip([])}</div>`;return}
   const rows=table(),fd=feed(rows),allDone=fixtures().every(f=>f.dn||f.game?.statusGroup==4);lastRows=rows;lastFeed=fd;
   if(seen){fd.forEach(x=>{if(!seen.has(x.key))fresh.add(x.key)})}seen=new Set(fd.map(x=>x.key));

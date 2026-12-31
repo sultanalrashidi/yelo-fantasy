@@ -74,7 +74,8 @@ def refresh(S, get=get):
     for f in fixtures:
         byev.setdefault(f['event'], []).append(f)
     S['cur'], S['next'] = cur, nxt
-    S['fx'] = {str(g): [[f['team_h'], f['team_a'], f['kickoff_time'], bool(f['started']), bool(f['finished'])]
+    S['fx'] = {str(g): [[f['team_h'], f['team_a'], f['kickoff_time'], bool(f['started']), bool(f['finished']),
+                         f['team_h_score'], f['team_a_score']]
                         for f in sorted(byev.get(g, []), key=lambda f: f['kickoff_time'] or '')] for g in (cur, nxt) if g}
     S['dl'] = {str(g): events[g]['deadline_time'] for g in range(nxt, nxt + 5) if g in events} if nxt else {}
     S['uns'] = [[f['team_h'], f['team_a']] for f in byev.get(None, [])]
