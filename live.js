@@ -141,6 +141,9 @@ function estOne(pid,f){
 
 // live auto-subs as the fantasy site will apply them: a starter whose matches are over without playing makes way
 // for the first bench player (in bench order) who has played, keeping at least 1 GK, 3 DEF, 2 MID, 1 FWD
+// pdbus chip: every defender counts double and nobody is captain
+const bus=e=>S.chip[g]?.[e]=='pdbus';
+const dbl=o=>o.m>=2?(bus(o.e)?' (×2)':' (C)'):'';
 function autosub(pl,e){
   if(T.isFinal(g)&&!demo)return [];
   const subs=[],act=()=>pl.filter(x=>x.m>0),cnt=ps=>act().filter(x=>ppos(x.id)==ps).length,MIN={1:1,2:3,3:2,4:1};
@@ -149,8 +152,8 @@ function autosub(pl,e){
       const po=ppos(x.id),pi=ppos(b.id);if((po==1)!=(pi==1))continue;
       if(po!=pi&&cnt(po)-1<MIN[po])continue;
       const two=S.chip[g]?.[e]=='2capt';
-      if(x.f==1&&!two){const v=pl.find(y=>y.f==2&&y.m>0&&y.st!='dnp');if(v)v.m=x.m}
-      b.m=1;b.in=x.id;x.m=0;x.out=b.id;subs.push([b.id,x.id]);break}}
+      if(x.f==1&&!two&&!bus(e)){const v=pl.find(y=>y.f==2&&y.m>0&&y.st!='dnp');if(v)v.m=x.m}
+      b.m=bus(e)&&pi==2?2:1;b.in=x.id;x.m=0;x.out=b.id;subs.push([b.id,x.id]);break}}
   return subs;
 }
 function table(){
@@ -162,8 +165,9 @@ function table(){
       if(x.m>0&&!(REAL()&&x.st=='none')){if(x.st=='live')c.live++;else if(x.st=='pre'||x.st=='bench')c.left++;else c.done++}
       else if(i>=11&&(x.st=='done'||x.st=='live'))burn+=x.p});
     const prev=REAL()?h[1]:h[1]-(h[0]-hit),net=gross-hit;
-    const cap=pl.filter(x=>x.m>=2&&(x.f==1||x.f==2||S.chip[g]?.[e]=='2capt'));
-    return {e,pl,net,gross,q:demo?0:gross-offG,hit,total:prev+net,prev,c,cap,subs,burn}});
+    const cap=bus(e)?[]:pl.filter(x=>x.m>=2&&(x.f==1||x.f==2||S.chip[g]?.[e]=='2capt'));
+    const def=bus(e)?pl.filter(x=>x.m>=2).reduce((a,x)=>a+x.v,0):null;
+    return {e,pl,def,net,gross,q:demo?0:gross-offG,hit,total:prev+net,prev,c,cap,subs,burn}});
   const byPrev=[...rows].sort((a,b)=>b.prev-a.prev).map(x=>x.e);
   rows.sort((a,b)=>b.total-a.total||b.net-a.net);
   rows.forEach((r,i)=>{r.rank=i+1;r.was=byPrev.indexOf(r.e)+1});
@@ -180,7 +184,7 @@ function feed(rows){
     const key=gm.id+':'+ev.num+':'+ev.order+':'+k;
     const pts=val[k](id),ow=(own[id]||[]).map(o=>({...o,d:pts*o.m}));
     const jab=[];
-    ow.forEach(o=>{if(o.m>=2&&pts>0)jab.push(`الكابتن شغّال يا ${nick(o.e)} 🔥`);else if(o.m>=2&&pts<0)jab.push(`كابتن ${nick(o.e)} يخرّب عليه 🤡`);else if(o.m==0&&pts>0)jab.push(`و${nick(o.e)} حاطه على الدكة 🙃`)});
+    ow.forEach(o=>{if(o.m>=2&&pts>0)jab.push(bus(o.e)?`دفاع ${nick(o.e)} بالدبل شغّال 🔥`:`الكابتن شغّال يا ${nick(o.e)} 🔥`);else if(o.m>=2&&pts<0)jab.push(bus(o.e)?`دفاع ${nick(o.e)} بالدبل يخرّب عليه 🤡`:`كابتن ${nick(o.e)} يخرّب عليه 🤡`);else if(o.m==0&&pts>0)jab.push(`و${nick(o.e)} حاطه على الدكة 🙃`)});
     (sold[id]||[]).forEach(e=>{if(pts>0)jab.push(`${nick(e)} باعه هالجولة 😂`)});
     const uq=(own[id]||[]).length==1&&ow[0].m>0&&pts>0?ow[0]:null;
     out.push({key,k,id,min:ev.gameTimeDisplay||Math.round(ev.gameTime)+"'",t:(gm._t0??Date.parse(gm.startTime))+(ev.gameTime+(ev.addedTime||0)/100+(ev.gameTime>45?15:0))*60000/(demo&&demo.speed||1),gm,ow,pts,uq,jab:jab.slice(0,2)})}}
@@ -293,7 +297,7 @@ function draw(){
   h+=`<div class="mybar"><label>فريقي <select id="me"><option value="0">—</option><option value="-1"${me==-1?' selected':''}>📣 الكل</option>${rows.map(r=>`<option value="${r.e}"${r.e==me?' selected':''}>${esc(nick(r.e))}</option>`).join('')}</select></label><button type="button" id="snd" aria-pressed="${localStorage.getItem('rsl_snd')=='1'}">${localStorage.getItem('rsl_snd')=='1'?'🔔 الصوت شغال':'🔕 شغّل الصوت'}</button><button type="button" id="shot">📸 صورة للقروب</button></div>`;
   h+=race(rows,allDone);
   h+=`<div class="box lt"><table><thead><tr><th>#</th><th>اللاعب</th><th>الجولة</th><th>المجموع</th></tr></thead><tbody>${rows.map(r=>{const d=r.was-r.rank;
-    return `<tr data-e="${r.e}"${r.e==me?' class="me"':''}><td class="n">${r.rank}${d>0?`<span class="mv u">▲${d}</span>`:d<0?`<span class="mv d">▼${-d}</span>`:''}</td><td class="who"><b>${esc(nick(r.e))}${r.gross==hi?' <em class="w">بطل</em>':r.gross==lo?' <em class="l">مرقعة</em>':''}</b><span>✓${r.c.done} · ▶${r.c.live} · ⏳${r.c.left}${r.cap.length?` · C ${r.cap.map(x=>`<bdi>${esc(pn(x.id))}</bdi> ${x.v}`).join(' + ')}`:''}${r.subs.length?` · ↑ ${r.subs.map(([i])=>`<bdi>${esc(pn(i))}</bdi>`).join('، ')}`:''}${r.burn?` · 🔥 دكة ${r.burn}`:''}</span></td><td class="n big">${r.gross}${sub2(r)}</td><td class="n">${T.num(r.total)}</td></tr>`}).join('')}</tbody></table>
+    return `<tr data-e="${r.e}"${r.e==me?' class="me"':''}><td class="n">${r.rank}${d>0?`<span class="mv u">▲${d}</span>`:d<0?`<span class="mv d">▼${-d}</span>`:''}</td><td class="who"><b>${esc(nick(r.e))}${r.gross==hi?' <em class="w">بطل</em>':r.gross==lo?' <em class="l">مرقعة</em>':''}</b><span>✓${r.c.done} · ▶${r.c.live} · ⏳${r.c.left}${r.cap.length?` · C ${r.cap.map(x=>`<bdi>${esc(pn(x.id))}</bdi> ${x.v}`).join(' + ')}`:''}${r.def!=null?` · 🛡️ الدفاع ×2: ${r.def}`:''}${r.subs.length?` · ↑ ${r.subs.map(([i])=>`<bdi>${esc(pn(i))}</bdi>`).join('، ')}`:''}${r.burn?` · 🔥 دكة ${r.burn}`:''}</span></td><td class="n big">${r.gross}${sub2(r)}</td><td class="n">${T.num(r.total)}</td></tr>`}).join('')}</tbody></table>
    <p class="hint">✓ لعبوا · ▶ يلعبون الحين · ⏳ باقي لهم. ↑ دخل من الدكة · 🔥 نقاط انحرقت على الدكة. الجولة والبطل والمرقعة قبل خصم الانتقالات، والخصم ينحسب في المجموع بس. "تقديري" يعني نقاط ما نزلت في موقع الفانتزي للحين، والبونص ينحسب أول ما ينزل رسمي. اضغط على أي اسم تشوف تشكيلته لايف.</p></div></div>`;
   h+=`<section><div class="wrap"><h2>الأخبار العاجلة</h2>${fd.length?`<div class="box fd">${fd.map(x=>item(x)).join('')}</div>`:'<div class="box"><p class="nt m" style="margin:0">للحين ما صار شي يخص لاعبينكم.</p></div>'}</div></section>`;
   h+=duel(rows);
@@ -339,14 +343,14 @@ function mxPanel(rows){
   const by={};rows.forEach(r=>r.pl.forEach(x=>{const t=pteam(x.id);if(t!=h&&t!=a)return;(by[x.id]=by[x.id]||{id:x.id,p:x.p,st:x.st,t,o:[]}).o.push({e:r.e,m:x.m})}));
   const l=Object.values(by).sort((p,q)=>q.p-p.p||q.o.length-p.o.length);
   return `<div class="box mp"><div class="mph">${badge(h)}<b>${esc(short(h))} ضد ${esc(short(a))}</b>${badge(a)}<button type="button" class="x" data-close="1" aria-label="إغلاق">✕</button></div>
-   ${l.length?l.map(x=>`<div class="mpr"><div class="mpn">${badge(x.t)}<bdi>${esc(pn(x.id))}</bdi><span class="m">${ST[x.st]?.[0]||''}</span><b>${x.p}</b></div><div class="fo">${x.o.map(o=>`<span class="${o.m==0?'b':o.m>=2?'u':''}">${esc(nick(o.e))}${o.m>=2?' (C)':o.m==0?' (دكة)':''}</span>`).join('')}</div></div>`).join(''):'<p class="nt m" style="margin:0">محد عنده لاعبين من هالمباراة.</p>'}</div>`;
+   ${l.length?l.map(x=>`<div class="mpr"><div class="mpn">${badge(x.t)}<bdi>${esc(pn(x.id))}</bdi><span class="m">${ST[x.st]?.[0]||''}</span><b>${x.p}</b></div><div class="fo">${x.o.map(o=>`<span class="${o.m==0?'b':o.m>=2?'u':''}">${esc(nick(o.e))}${o.m==0?' (دكة)':dbl(o)}</span>`).join('')}</div></div>`).join(''):'<p class="nt m" style="margin:0">محد عنده لاعبين من هالمباراة.</p>'}</div>`;
 }
 function head(sub){return `<div class="vh"><div class="wrap"><h1>لايف · ${REAL()?esc(demo.label):'الجولة '+(demo?demo.label:g)}${demo?' <span class="demo">تجريبي</span>':''}</h1>${REAL()?`<p class="sub demob">🧪 تجربة على مباراة حقيقية لايف، ما تنحسب أبداً. كل واحد بتشكيلته وكابتنه حق الجولة ${demo.gw}، وتنحسب بس نقاط لاعبين الفريقين.</p>`:demo?`<p class="sub demob">🧪 تجربة: إعادة لمباريات الجولة ${demo.gw} الحقيقية بسرعة ×${demo.speed}، على ثلاث دفعات، وتعيد من أول كل ساعة.</p>`:''}<p class="sub">${esc(sub)} · <span id="ago">آخر تحديث ${ago()}</span>${err=='gh'?` · <span style="color:#ffb4c4">هذي الصفحة ما تقدر توصل لنتايج المباريات، اللايف يشتغل على </span><a class="lk" href="https://sultanalrashidi.github.io/yelo-fantasy/#live" target="_blank" rel="noopener">رابط GitHub</a>`:err?` · <span style="color:#ffb4c4">${esc(err)}</span>`:''}</p></div></div>`}
 function item(x,big){
   const lbl={goal:'⚽ هدف',assist:'🅰️ أسيست',og:'🙈 هدف بالخطأ',red:'🟥 طرد',yellow:'🟨 إنذار',penmiss:'❌ ضيّع بلنتي',cs:'🧤 طار الكلين شيت'}[x.k];
   const vs=`${short(tidOf[x.gm.homeCompetitor.id])} ${x.gm.homeCompetitor.score}-${x.gm.awayCompetitor.score} ${short(tidOf[x.gm.awayCompetitor.id])}`;
   return `<div class="fi${fresh.has(x.key)&&!big?' new':''}${x.uq?' uq':''}">${x.uq?`<p class="uqb">💥 ضربة فريدة! ${esc(nick(x.uq.e))} لحاله ياخذ +${x.uq.d}</p>`:''}<div class="fh"><span class="fk">${lbl}</span><bdi class="fp">${x.k=='cs'?esc(short(x.tid))+(x.id?` · هدف <bdi>${esc(pn(x.id))}</bdi>`:''):esc(pn(x.id))}</bdi><span class="fm"><bdi dir="ltr">${esc(x.min)}</bdi> · <bdi dir="ltr">${esc(vs)}</bdi></span></div>
-   <div class="fo">${x.ow.length?x.ow.map(o=>`<span class="${o.m==0?'b':o.d>0?'u':o.d<0?'dn':''}">${esc(nick(o.e))} ${o.m==0?'(دكة)':`${o.d>0?'+':''}${o.d}${o.m>=2?' (C)':''}`}${o.names?` <small>(${o.names.map(esc).join('، ')})</small>`:''}</span>`).join(''):'<span class="m">محد عنده إياه</span>'}</div>${x.jab.length?`<p class="fj">${esc(x.jab.join(' · '))}</p>`:''}</div>`;
+   <div class="fo">${x.ow.length?x.ow.map(o=>`<span class="${o.m==0?'b':o.d>0?'u':o.d<0?'dn':''}">${esc(nick(o.e))} ${o.m==0?'(دكة)':`${o.d>0?'+':''}${o.d}${dbl(o)}`}${o.names?` <small>(${o.names.map(esc).join('، ')})</small>`:''}</span>`).join(''):'<span class="m">محد عنده إياه</span>'}</div>${x.jab.length?`<p class="fj">${esc(x.jab.join(' · '))}</p>`:''}</div>`;
 }
 function duel(rows){
   const ents=rows.map(r=>r.e);if(ents.length<2)return '';
@@ -366,7 +370,7 @@ function duel(rows){
 function team(rows,fd){
   const r=rows.find(x=>x.e==view.e)||rows[0];const e=r.e;
   const card=x=>{const t=pteam(x.id),k=T.kit(t),s=ST[x.st]||['',''];
-    return `<div class="pl${x.st=='dnp'?' off':''}"><div class="sh" style="background:${k[0]};color:${k[1]};border-color:${k[2]}">${esc(short(t))}</div>${x.f==1?'<span class="cv">C</span>':x.f==2?'<span class="cv v">V</span>':''}${x.in?'<span class="sb in">↑</span>':x.out?'<span class="sb out">↓</span>':`<span class="sb st ${x.st}">${s[0]}</span>`}${x.bon?`<span class="bn">+${x.bon}B</span>`:''}<div class="nmx">${esc(pn(x.id))}</div><div class="px">${x.m>0?x.v:x.p}</div></div>`};
+    return `<div class="pl${x.st=='dnp'?' off':''}"><div class="sh" style="background:${k[0]};color:${k[1]};border-color:${k[2]}">${esc(short(t))}</div>${bus(e)?(x.m>=2?'<span class="cv">×2</span>':''):x.f==1?'<span class="cv">C</span>':x.f==2?'<span class="cv v">V</span>':''}${x.in?'<span class="sb in">↑</span>':x.out?'<span class="sb out">↓</span>':`<span class="sb st ${x.st}">${s[0]}</span>`}${x.bon?`<span class="bn">+${x.bon}B</span>`:''}<div class="nmx">${esc(pn(x.id))}</div><div class="px">${x.m>0?x.v:x.p}</div></div>`};
   const xi=r.pl.slice(0,11),bench=r.pl.slice(11);
   let p='<div class="pitch">';for(const ps of[1,2,3,4]){const row=xi.filter(x=>ppos(x.id)==ps);if(row.length)p+=`<div class="ln2">${row.map(card).join('')}</div>`}
   p+=`<div class="bench"><small>الدكة</small><div class="ln2">${bench.map(card).join('')}</div></div></div>`;
@@ -374,7 +378,7 @@ function team(rows,fd){
   T.v2.innerHTML=`<div class="vh"><div class="wrap"><div class="chips" role="group" aria-label="الفرق">${rows.map(x=>`<button type="button" data-h="#live-${x.e}" aria-pressed="${x.e==e}">${esc(nick(x.e))}</button>`).join('')}</div>
    <h1 style="margin-top:14px">${esc(nick(e))} لايف</h1><p class="sub"><a class="lk" href="#live">← الترتيب اللايف</a> · <span id="ago">آخر تحديث ${ago()}</span></p></div></div>
    <div class="wrap pull"><div class="kp"><div><small>نقاط الجولة</small><b>${r.gross}</b><i>${[qTxt(r)||'رسمي',r.hit?`${ltr(-r.hit)} خصم`:''].filter(Boolean).join(' · ')}</i></div><div><small>المجموع</small><b>${T.num(r.total)}</b><i>المركز ${r.rank}</i></div>
-   <div><small>لعبوا / يلعبون / باقي</small><b>${r.c.done} / ${r.c.live} / ${r.c.left}</b><i>من الأساسيين</i></div><div><small>الكابتن</small><b>${r.cap.reduce((t,x)=>t+x.v,0)}</b><i>${r.cap.map(x=>esc(pn(x.id))).join(' + ')||'—'}</i></div></div>${r.subs.length||r.burn?`<div class="box" style="margin-top:10px">${r.subs.map(([i,o])=>`<p class="nt" style="margin:0 0 4px">↑ <bdi>${esc(pn(i))}</bdi> بيدخل بدال <bdi>${esc(pn(o))}</bdi> (ما لعب)</p>`).join('')}${r.burn?`<p class="nt" style="margin:0">🔥 انحرق على الدكة ${r.burn} نقطة</p>`:''}</div>`:''}
+   <div><small>لعبوا / يلعبون / باقي</small><b>${r.c.done} / ${r.c.live} / ${r.c.left}</b><i>من الأساسيين</i></div>${r.def!=null?`<div><small>الدفاع ×2</small><b>${r.def}</b><i>بدون كابتن</i></div>`:`<div><small>الكابتن</small><b>${r.cap.reduce((t,x)=>t+x.v,0)}</b><i>${r.cap.map(x=>esc(pn(x.id))).join(' + ')||'—'}</i></div>`}</div>${r.subs.length||r.burn?`<div class="box" style="margin-top:10px">${r.subs.map(([i,o])=>`<p class="nt" style="margin:0 0 4px">↑ <bdi>${esc(pn(i))}</bdi> بيدخل بدال <bdi>${esc(pn(o))}</bdi> (ما لعب)</p>`).join('')}${r.burn?`<p class="nt" style="margin:0">🔥 انحرق على الدكة ${r.burn} نقطة</p>`:''}</div>`:''}
    ${p}<p class="hint">✓ لعب · ▶ يلعب الحين · ⏳ باقي · ✗ ما لعب · ↑↓ تبديل تلقائي متوقع · B بونص رسمي.</p>
    ${mine.length?`<div class="box fd" style="margin-top:12px">${mine.map(x=>item(x)).join('')}</div>`:''}</div>`;
 }
