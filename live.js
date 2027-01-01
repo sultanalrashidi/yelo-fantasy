@@ -222,13 +222,13 @@ function ping(x){const up=x.k=='goal'||x.k=='assist';
   if(navigator.userActivation?.hasBeenActive!==false)navigator.vibrate?.(up?[200,80,200]:[400]);beep(up)}
 // 5. who wins the round, who is the مرقعة, and what it takes
 function race(rows,allDone){
-  const s=[...rows].sort((a,b)=>b.net-a.net),top=s[0],bot=s.at(-1),left=r=>r.c.left+r.c.live,pl=n=>n==1?'لاعب واحد':n==2?'لاعبين':n+' لاعبين';
+  const s=[...rows].sort((a,b)=>b.gross-a.gross),top=s[0],bot=s.at(-1),left=r=>r.c.left+r.c.live,pl=n=>n==1?'لاعب واحد':n==2?'لاعبين':n+' لاعبين';
   if(s.length<2)return '';
   const ch=s.slice(1).filter(r=>left(r)>0).slice(0,2),up=s.at(-2);
-  let a=`<b>${esc(nick(top.e))}</b> ${allDone?'بطل الجولة':'يتصدر الجولة'} بـ${ltr(top.net)}${top.hit?' بعد الخصم':''}`;
-  if(!allDone)a+=ch.length?'، '+ch.map(r=>`${esc(nick(r.e))} يبعد ${top.net-r.net} وباقي له ${pl(left(r))}`).join('، و'):'، ومحد باقي له لاعبين يلحقونه';
-  let b=`<b>${esc(nick(bot.e))}</b> ${allDone?'مرقعة الجولة':'بالمرقعة'} بـ${ltr(bot.net)}${bot.hit?' بعد الخصم':''}`;
-  if(!allDone)b+=left(bot)?`، يحتاج ${up.net-bot.net+1} نقطة عشان يطلع ويعدّي ${esc(nick(up.e))}، وباقي له ${pl(left(bot))}`:`، وما باقي له لاعبين، أمره بيد غيره 🙃`;
+  let a=`<b>${esc(nick(top.e))}</b> ${allDone?'بطل الجولة':'يتصدر الجولة'} بـ${ltr(top.gross)}`;
+  if(!allDone)a+=ch.length?'، '+ch.map(r=>`${esc(nick(r.e))} يبعد ${top.gross-r.gross} وباقي له ${pl(left(r))}`).join('، و'):'، ومحد باقي له لاعبين يلحقونه';
+  let b=`<b>${esc(nick(bot.e))}</b> ${allDone?'مرقعة الجولة':'بالمرقعة'} بـ${ltr(bot.gross)}`;
+  if(!allDone)b+=left(bot)?`، يحتاج ${up.gross-bot.gross+1} نقطة عشان يطلع ويعدّي ${esc(nick(up.e))}، وباقي له ${pl(left(bot))}`:`، وما باقي له لاعبين، أمره بيد غيره 🙃`;
   return `<div class="box race"><p>🏆 ${a}</p><p>🩹 ${b}</p></div>`;
 }
 // 7. picture of the live table for the group chat
@@ -238,9 +238,9 @@ async function shareImg(){
   const gr=x.createLinearGradient(0,0,0,H);gr.addColorStop(0,'#1e0b54');gr.addColorStop(1,'#2d1480');x.fillStyle=gr;x.fillRect(0,0,W,H);
   x.direction='rtl';x.textAlign='right';x.fillStyle='#fff';x.font=`900 66px ${F}`;x.fillText(`لايف · الجولة ${g}`,W-60,120);
   x.font=`500 32px ${F}`;x.fillStyle='rgba(255,255,255,.75)';x.fillText(new Date().toLocaleString('ar-SA-u-nu-latn',{weekday:'long',hour:'numeric',minute:'2-digit',timeZone:'Asia/Riyadh'}),W-60,180);
-  const nets=rows.map(r=>r.net),hi=Math.max(...nets),lo=Math.min(...nets);
-  rows.forEach((r,i)=>{const y=250+i*rh;x.fillStyle=r.net==hi?'#2ff3c3':r.net==lo?'#ff2e63':'rgba(255,255,255,.08)';x.beginPath();x.roundRect(50,y,W-100,rh-16,22);x.fill();
-    const dark=r.net==hi;x.fillStyle=dark?'#0b0626':'#fff';x.font=`800 40px ${F}`;x.textAlign='right';x.fillText(`${r.rank}. ${nick(r.e)}`,W-90,y+60);
+  const nets=rows.map(r=>r.gross),hi=Math.max(...nets),lo=Math.min(...nets);
+  rows.forEach((r,i)=>{const y=250+i*rh;x.fillStyle=r.gross==hi?'#2ff3c3':r.gross==lo?'#ff2e63':'rgba(255,255,255,.08)';x.beginPath();x.roundRect(50,y,W-100,rh-16,22);x.fill();
+    const dark=r.gross==hi;x.fillStyle=dark?'#0b0626':'#fff';x.font=`800 40px ${F}`;x.textAlign='right';x.fillText(`${r.rank}. ${nick(r.e)}`,W-90,y+60);
     x.textAlign='left';x.font=`900 46px ${F}`;x.fillText(String(r.gross),300,y+62);const gw=x.measureText(String(r.gross)).width;x.font=`500 30px ${F}`;if(r.hit){x.direction='ltr';x.fillText('-'+r.hit,312+gw,y+60);x.direction='rtl'}x.fillStyle=dark?'#0b0626':'rgba(255,255,255,.7)';x.fillText(T.num(r.total),90,y+60)});
   const n=lastFeed[0];x.textAlign='right';x.fillStyle='#fff';x.font=`700 34px ${F}`;
   if(n)x.fillText(`آخر خبر: ${({goal:'هدف',assist:'أسيست',og:'هدف بالخطأ',red:'طرد',yellow:'إنذار',penmiss:'بلنتي ضايع',cs:'طار الكلين شيت'})[n.k]} ${n.k=='cs'?short(n.tid):pn(n.id)} ${n.min}`,W-60,H-110);
@@ -261,7 +261,7 @@ function draw(){
   const rows=table(),fd=feed(rows),allDone=fixtures().every(f=>f.dn||f.game?.statusGroup==4);lastRows=rows;lastFeed=fd;
   if(seen){fd.forEach(x=>{if(!seen.has(x.key))fresh.add(x.key)})}seen=new Set(fd.map(x=>x.key));
   if(view.e)return team(rows,fd);
-  const nets=rows.map(r=>r.net),hi=Math.max(...nets),lo=Math.min(...nets);
+  const nets=rows.map(r=>r.gross),hi=Math.max(...nets),lo=Math.min(...nets);
   const anyLive=fixtures().some(f=>f.game?.statusGroup==3);
   let h=head(anyLive?'المباريات شغالة':allDone?REAL()?'المباراة خلصت، والتجربة ما تنحسب':(T.isFinal(g)&&!demo?'الجولة انتهت ونقاطها رسمية':'المباريات خلصت، النقاط تنتظر اعتماد موقع الفانتزي'):'ما فيه مباراة شغالة الحين')+`<div class="wrap pull">${strip(rows)}${mxPanel(rows)}`;
   const nw=fd.filter(x=>fresh.has(x.key)),mx=me&&nw.find(x=>x.ow.some(o=>o.e==me&&o.m>0&&o.d)),mine=mx&&alertMine(mx);
@@ -269,8 +269,8 @@ function draw(){
   h+=`<div class="mybar"><label>فريقي <select id="me"><option value="0">—</option><option value="-1"${me==-1?' selected':''}>📣 الكل</option>${rows.map(r=>`<option value="${r.e}"${r.e==me?' selected':''}>${esc(nick(r.e))}</option>`).join('')}</select></label><button type="button" id="snd" aria-pressed="${localStorage.getItem('rsl_snd')=='1'}">${localStorage.getItem('rsl_snd')=='1'?'🔔 الصوت شغال':'🔕 شغّل الصوت'}</button><button type="button" id="shot">📸 صورة للقروب</button></div>`;
   h+=race(rows,allDone);
   h+=`<div class="box lt"><table><thead><tr><th>#</th><th>اللاعب</th><th>الجولة</th><th>المجموع</th></tr></thead><tbody>${rows.map(r=>{const d=r.was-r.rank;
-    return `<tr data-e="${r.e}"${r.e==me?' class="me"':''}><td class="n">${r.rank}${d>0?`<span class="mv u">▲${d}</span>`:d<0?`<span class="mv d">▼${-d}</span>`:''}</td><td class="who"><b>${esc(nick(r.e))}${r.net==hi?' <em class="w">بطل</em>':r.net==lo?' <em class="l">مرقعة</em>':''}</b><span>✓${r.c.done} · ▶${r.c.live} · ⏳${r.c.left}${r.cap.length?` · C ${r.cap.map(x=>`<bdi>${esc(pn(x.id))}</bdi> ${x.v}`).join(' + ')}`:''}${r.subs.length?` · ↑ ${r.subs.map(([i])=>`<bdi>${esc(pn(i))}</bdi>`).join('، ')}`:''}${r.burn?` · 🔥 دكة ${r.burn}`:''}</span></td><td class="n big">${r.gross}${sub2(r)}</td><td class="n">${T.num(r.total)}</td></tr>`}).join('')}</tbody></table>
-   <p class="hint">✓ لعبوا · ▶ يلعبون الحين · ⏳ باقي لهم. ↑ دخل من الدكة · 🔥 نقاط انحرقت على الدكة. الجولة قبل الخصم والمجموع بعده، والبطل والمرقعة على الصافي. "تقديري" يعني نقاط ما نزلت في موقع الفانتزي للحين، والبونص ينحسب أول ما ينزل رسمي. اضغط على أي اسم تشوف تشكيلته لايف.</p></div></div>`;
+    return `<tr data-e="${r.e}"${r.e==me?' class="me"':''}><td class="n">${r.rank}${d>0?`<span class="mv u">▲${d}</span>`:d<0?`<span class="mv d">▼${-d}</span>`:''}</td><td class="who"><b>${esc(nick(r.e))}${r.gross==hi?' <em class="w">بطل</em>':r.gross==lo?' <em class="l">مرقعة</em>':''}</b><span>✓${r.c.done} · ▶${r.c.live} · ⏳${r.c.left}${r.cap.length?` · C ${r.cap.map(x=>`<bdi>${esc(pn(x.id))}</bdi> ${x.v}`).join(' + ')}`:''}${r.subs.length?` · ↑ ${r.subs.map(([i])=>`<bdi>${esc(pn(i))}</bdi>`).join('، ')}`:''}${r.burn?` · 🔥 دكة ${r.burn}`:''}</span></td><td class="n big">${r.gross}${sub2(r)}</td><td class="n">${T.num(r.total)}</td></tr>`}).join('')}</tbody></table>
+   <p class="hint">✓ لعبوا · ▶ يلعبون الحين · ⏳ باقي لهم. ↑ دخل من الدكة · 🔥 نقاط انحرقت على الدكة. الجولة والبطل والمرقعة قبل خصم الانتقالات، والخصم ينحسب في المجموع بس. "تقديري" يعني نقاط ما نزلت في موقع الفانتزي للحين، والبونص ينحسب أول ما ينزل رسمي. اضغط على أي اسم تشوف تشكيلته لايف.</p></div></div>`;
   h+=`<section><div class="wrap"><h2>الأخبار العاجلة</h2>${fd.length?`<div class="box fd">${fd.map(x=>item(x)).join('')}</div>`:'<div class="box"><p class="nt m" style="margin:0">للحين ما صار شي يخص لاعبينكم.</p></div>'}</div></section>`;
   h+=duel(rows);
   T.v2.innerHTML=h;fresh.clear();
@@ -332,9 +332,9 @@ function duel(rows){
   const only=(X,Y)=>[...X.values()].filter(x=>!Y.has(x.id)).sort((p,q)=>q.v-p.v);
   const sel=(id,v,o)=>`<select id="${id}">${ents.map(x=>`<option value="${x}"${x==v?' selected':''}${x==o?' disabled':''}>${esc(nick(x))}</option>`).join('')}</select>`;
   const li=l=>l.length?l.map(x=>`<span><bdi>${esc(pn(x.id))}</bdi> <b>${x.v}</b> <i>${ST[x.st]?.[0]||''}</i></span>`).join(''):'<span class="m">ولا أحد</span>';
-  const d=ra.net-rb.net;
+  const d=ra.gross-rb.gross;
   return `<section><div class="wrap"><h2>مواجهة لايف</h2><div class="box"><div class="vsl">${sel('la',a,b)}<span>ضد</span>${sel('lb',b,a)}</div>
-   <div class="vsb"><div><small>${esc(nick(a))}</small><b>${ra.gross}</b>${ra.hit?`<small>${ltr(-ra.hit)} خصم</small>`:''}</div><div class="vd">${d==0?'متعادلين':`${esc(nick(d>0?a:b))} متقدم بـ${Math.abs(d)}${ra.hit||rb.hit?' بعد الخصم':''}`}</div><div><small>${esc(nick(b))}</small><b>${rb.gross}</b>${rb.hit?`<small>${ltr(-rb.hit)} خصم</small>`:''}</div></div>
+   <div class="vsb"><div><small>${esc(nick(a))}</small><b>${ra.gross}</b>${ra.hit?`<small>${ltr(-ra.hit)} خصم</small>`:''}</div><div class="vd">${d==0?'متعادلين':`${esc(nick(d>0?a:b))} متقدم بـ${Math.abs(d)}`}</div><div><small>${esc(nick(b))}</small><b>${rb.gross}</b>${rb.hit?`<small>${ltr(-rb.hit)} خصم</small>`:''}</div></div>
    <p class="nt" style="font-weight:700">عند ${esc(nick(a))} بس</p><div class="pp">${li(only(A,B))}</div>
    <p class="nt" style="font-weight:700">عند ${esc(nick(b))} بس</p><div class="pp">${li(only(B,A))}</div>
    <p class="hint">الأساسيين بس، والكابتن محسوب مضاعف. ✓ لعب · ▶ يلعب · ⏳ باقي.</p></div></div></section>`;
