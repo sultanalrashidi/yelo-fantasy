@@ -26,15 +26,18 @@ function shirt(t,gk){
   return `<span class="sht${ok?'':' noimg'}" style="--k:${k[0]};--kt:${k[1]}">${ok?`<img src="${src}" alt="" width="46" height="46" onerror="RSLsh(this)">`:''}<b>${esc(sn)}</b></span>`}
 // o: {id, badge:'C'|'V'|'×2', sub:'in'|'out', tag, bon, bar, cls:'live'|'done'|'pre', off}
 function pcard(o,lbl){const nm=pn(o.id),L=nm.length;
-  return `<div class="pl${o.off?' off':''}">${shirt(pteam(o.id),ppos(o.id)==1)}${o.badge?`<span class="cv${o.badge.length>1?' x':''}">${o.badge}</span>`:''}${o.sub?`<span class="sb ${o.sub}">${o.sub=='in'?'↑':'↓'}</span>`:o.tag?`<span class="sb tg">${o.tag}</span>`:''}${o.bon?`<span class="bn">+${o.bon}B</span>`:''}<div class="pb"><div class="nmx" style="--n:${L}">${esc(nm)}</div><div class="px ${o.cls||'done'}">${o.bar}</div></div>${lbl!=null?`<small class="bl">${lbl}</small>`:''}</div>`}
+  return `<div class="pl${o.off?' off':''}">${shirt(pteam(o.id),ppos(o.id)==1)}${o.badge?`<span class="cv${o.badge.length>1?' x':''}">${o.badge}</span>`:''}${o.sub?`<span class="sb ${o.sub}">${o.sub=='in'?'↑':'↓'}</span>`:o.tag?`<span class="sb tg">${o.tag}</span>`:''}${o.bon?`<span class="bn">+${o.bon}B</span>`:''}<div class="pb"><div class="nmx" style="--n:${L}">${esc(nm)}</div><div class="px ${o.cls||'done'}">${o.bar}</div></div>${lbl!=null?`<small class="bl">${lbl}</small>`:''}<button type="button" class="pt" data-p="${o.id}" aria-haspopup="dialog" aria-label="تفاصيل نقاط ${esc(nm)}"></button></div>`}
 const FIELD=`<svg class="ft" viewBox="0 0 100 200" preserveAspectRatio="none" aria-hidden="true"><rect x="40" y="6" width="20" height="28" fill="rgba(255,255,255,.14)"/><path d="M44 6V34M48 6V34M52 6V34M56 6V34M40 13H60M40 20H60M40 27H60" stroke-width="1" opacity=".55"/><path d="M40 34V6H60V34" stroke-width="3"/><path d="M14 34H86M14 34L0 200M86 34L100 200M25 34L22.5 124H77.5L75 34M36 34L35.2 72H64.8L64 34"/></svg><svg class="fb" viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0 64H100"/><ellipse cx="50" cy="64" rx="29" ry="60"/></svg>`;
-function pitchBox(xi,bench){
-  let h=`<div class="pitch"><div class="fld">${FIELD}<i class="brd r">فانتزي يلو</i><i class="brd l">دوري يلو</i>`;
+// at: whose lineup it is and of which round ({e,g}, with lv when the live page is counting it), so that a tap on a
+// player can open his points
+function pitchBox(xi,bench,at){
+  let h=`<div class="pitch"${at?` data-e="${at.e}" data-g="${at.g}"${at.lv?' data-lv="1"':''}`:''}><div class="fld">${FIELD}<i class="brd r">فانتزي يلو</i><i class="brd l">دوري يلو</i>`;
   for(const ps of[1,2,3,4]){const row=xi.filter(o=>ppos(o.id)==ps);if(row.length)h+=`<div class="ln2">${row.map(o=>pcard(o)).join('')}</div>`}
   let n=0;
   return h+`</div><div class="bench"><div class="ln2">${bench.map(o=>pcard(o,ppos(o.id)==1?'حارس المرمى':++n)).join('')}</div></div></div>`}
 // who a club plays in a round, as the official site writes it: the opponent and (H) or (A)
-const oppTxt=(fs,t)=>fs.map(f=>{const h=f[0]??f.h,a=f[1]??f.a,o=h==t?a:h;return `${esc(fs.length>1?S.teams[o]?.[1]||'':(S.teams[o]?.[0]||'').replace(/ـ/g,'').trim())} (${h==t?'H':'A'})`}).join('، ');
+const tname=t=>(S.teams[t]?.[0]||'').replace(/ـ/g,'').trim();
+const oppTxt=(fs,t)=>fs.map(f=>{const h=f[0]??f.h,a=f[1]??f.a,o=h==t?a:h;return `${esc(fs.length>1?S.teams[o]?.[1]||'':tname(o))} (${h==t?'H':'A'})`}).join('، ');
 const times=n=>n==0?'ولا مرة':n==1?'مرة':n==2?'مرتين':n+' مرات';
 const num=n=>Number(n).toLocaleString('en-US');
 let S=null;
@@ -189,8 +192,66 @@ function pitch(g,e){
   const wait=t=>{if(isFinal(g))return null;const fs=(S.fx?.[g]||[]).filter(f=>f[0]==t||f[1]==t);return fs.length&&fs.every(f=>!f[3])?fs:null};
   const card=x=>{const[id,m,f]=x,t=pteam(id),w=wait(t);
     return {id,badge:isBus(g,e)?(m>=2?'×2':''):f==1?'C':f==2?'V':'',sub:sin.has(id)?'in':sout.has(id)?'out':'',off:m==0&&sout.has(id),bar:w?oppTxt(w,t):pts(g,id)*Math.max(m,1),cls:w?'pre':'done'}};
-  return pitchBox(p.slice(0,11).map(card),p.slice(11).map(card));
+  return pitchBox(p.slice(0,11).map(card),p.slice(11).map(card),{e,g});
 }
+
+// A tap on a player opens his points for that round line by line: what he earned and what he lost. The lines come
+// from the live page's engine: its own count for the round being played, the fantasy site's lines for an old round.
+const POS={1:'حارس',2:'مدافع',3:'وسط',4:'مهاجم'};
+// the fantasy site's stats, in the site's own order
+const STAT={minutes:'دقائق اللعب',goals_scored:'أهداف',assists:'صناعة',clean_sheets:'كلين شيت',goals_conceded:'أهداف استقبلها',penalties_saved:'صد بلنتي',penalties_missed:'بلنتي ضايع',yellow_cards:'إنذار',red_cards:'طرد',saves:'تصديات',own_goals:'هدف بالخطأ',bonus:'بونص',fmmp:'رجل المباراة بالتصويت',winning_goals:'هدف الفوز',won_tackle:'افتكاكات ناجحة',accurate_pass:'تمريرات ناجحة',clearances_blocks_interceptions:'أنشطة دفاعية',shot_target:'تسديدات على المرمى',big_chance_created:'صناعة فرص محققة',big_chance_missed:'إضاعة فرص محققة'};
+const STATS=Object.keys(STAT),ltr=n=>`<bdi dir="ltr">${n}</bdi>`;
+const sheet=document.createElement('dialog');sheet.className='psh';sheet.setAttribute('aria-labelledby','pshn');
+sheet.innerHTML='<div class="psp"><div class="psx"></div><div class="psb" tabindex="0" role="group" aria-label="تفاصيل النقاط"></div></div>';document.body.append(sheet);
+// the open sheet: player, team and round, lv when the live page counts that round, ex/err for an old round's lines
+let ps=null;
+function psBody(){
+  const {id,e,g,lv}=ps,t=pteam(id),who=esc(nick(e));
+  // his place in this team's lineup: multiplier, captaincy, automatic substitution
+  let c=null;
+  if(lv){const r=window.RSLlive.row(e),i=r?r.pl.findIndex(y=>y.id==id):-1,x=r?.pl[i];if(x)c={m:x.m,f:x.f,sub:x.in?'in':x.out?'out':'',bench:i>=11}}
+  else{const p=S.picks[g]?.[e]||[],i=p.findIndex(y=>y[0]==id),sb=S.subs[g]?.[e]||[];if(i>=0)c={m:p[i][1],f:p[i][2],sub:sb.some(x=>x[0]==id)?'in':sb.some(x=>x[1]==id)?'out':'',bench:i>=11}}
+  const ex=lv?window.RSLlive.explain(id):ps.ex,p=lv?ex.p:pts(g,id),ms=ex?.ms||[];
+  const sum=l=>l.reduce((a,x)=>a+x[2],0),all=ms.flatMap(m=>m.rows||[]),gain=sum(all.filter(x=>x[2]>0)),loss=sum(all.filter(x=>x[2]<0));
+  const begun=ms.some(m=>m.on||m.over||m.wait)||p!=0;
+  const match=m=>{const rows=m.rows&&[...m.rows].sort((a,b)=>STATS.indexOf(a[0])-STATS.indexOf(b[0]));
+    const note=m.wait?'المباراة شغالة، تفاصيلها بصفحة اللايف.':!rows?'نقاط هالمباراة محسوبة، بس تفاصيلها ما وصلت من موقع الفانتزي.':rows.length?'':m.st=='bench'?'على دكة فريقه للحين.':m.st=='dnp'||m.over?'ما لعب، ما له نقاط.':m.on?'ما له نقاط للحين.':'مباراته ما بدت.';
+    const src=!rows?.length?'':m.src=='est'?`تقديري من أحداث المباراة${m.offSoFar==null?'':m.offSoFar==sum(rows)?'، ومطابق لموقع الفانتزي للحين':`، وموقع الفانتزي معطيه ${ltr(m.offSoFar)} للحين`}. الرسمي يعتمد بعد نهايتها.`:'رسمي من موقع الفانتزي.';
+    return `<div class="psm"><p class="psf"><span${m.h==t?' class="me"':''}>${esc(tname(m.h))}</span>${m.sc?`<b>${+m.sc[0]}</b><i>-</i><b>${+m.sc[1]}</b>`:'<i>ضد</i>'}<span${m.a==t?' class="me"':''}>${esc(tname(m.a))}</span><em${m.on?' class="on"':''}>${m.on?'<i class="pulse"></i>':''}<bdi>${esc(m.tag)}</bdi></em></p>
+     ${rows?.length?`<table class="pst"><thead><tr><th scope="col">البند</th><th scope="col">العدد</th><th scope="col">النقاط</th></tr></thead><tbody>${rows.map(([k,v,n])=>`<tr${n<0?' class="dn"':n>0?' class="u"':''}><th scope="row">${STAT[k]||esc(k)}</th><td>${esc(v)}</td><td><b>${sgn(+n)}</b></td></tr>`).join('')}</tbody>${ms.length>1?`<tfoot><tr><th scope="row" colspan="2">نقاط هالمباراة</th><td><b>${sgn(sum(rows))}</b></td></tr></tfoot>`:''}</table>`:''}
+     ${note?`<p class="psn">${note}</p>`:''}${src?`<p class="psn">${src}</p>`:''}</div>`};
+  let h='';
+  if(lv||ps.ex)h+=ms.length?ms.map(match).join(''):'<p class="psn">فريقه ما له مباراة بهالجولة.</p>';
+  else if(ps.err)h+=`<div class="psm"><p class="nt" style="margin-top:0">ما قدرت أجيب تفاصيل النقاط من موقع الفانتزي.</p><button type="button" class="psr" data-retry>جرّب مرة ثانية</button></div>`;
+  else h+=`<div class="psm" aria-busy="true"><p class="psk"></p><p class="psk"></p><p class="psk"></p><p class="psk"></p><span class="vhid">جاري تحميل التفاصيل</span></div>`;
+  // the total is the number the lineup counts; lines that do not add up to it (the site corrected something since) are said so
+  if(begun){const whole=(lv||ps.ex)&&!ms.some(m=>!m.rows);
+    h+=`<div class="pss"><p class="pso"><span>المجموع</span><b>${ltr(p)}</b></p>${loss?`<p class="psg"><span class="u">كسب ${ltr('+'+gain)}</span><span class="dn">خسر ${ltr(loss)}</span></p>`:''}${whole&&gain+loss!=p?`<p class="psn">البنود اللي فوق مجموعها ${ltr(gain+loss)}، والمحسوب بالتشكيلة ${ltr(p)}.</p>`:''}</div>`}
+  if(c){const two=S.chip[g]?.[e]=='2capt',cap=isBus(g,e)?'دبل الدفاع':c.f==1?'كابتن':two?'الكابتن الثاني':'نائب الكابتن وصار هو الكابتن';
+    const role=c.m>=2?(begun?`${cap} عند ${who}: ${ltr(p)} × ${c.m} = ${ltr(p*c.m)}`:`${cap} عند ${who}، ونقاطه تنحسب ×${c.m}.`)
+      :c.m==0?(c.sub=='out'?`${lv?'ما لعب، ومتوقع يطلع':'ما لعب وطلع'} بالتبديل التلقائي، فما ينحسب لـ${who}.`:c.bench?`على دكة ${who}${begun?'، ونقاطه ما تنحسب له':''}.`:`ما ينحسب لـ${who}.`)
+      :c.sub=='in'?`${lv?'متوقع يدخل':'دخل'} من الدكة بالتبديل التلقائي${begun?`، وينحسب لـ${who}`:''}.`:'';
+    if(role)h+=`<p class="psl">${role}</p>`}
+  return h}
+function psDraw(){if(!ps)return;const h=psBody();if(h!==ps.h){ps.h=h;sheet.querySelector('.psb').innerHTML=h}}
+async function psLoad(){const my=ps;my.err=false;my.ex=null;psDraw();
+  try{const x=await window.RSLlive.old(my.id,my.g);if(ps===my){my.ex=x;psDraw()}}catch(err){if(ps===my){my.err=true;psDraw()}}}
+function psOpen(id,e,g,lv,from){
+  ps={id,e,g,lv,from,ex:null,err:false,h:null};const t=pteam(id);
+  sheet.querySelector('.psx').innerHTML=`${shirt(t,ppos(id)==1)}<div><h2 id="pshn"><bdi>${esc(pn(id))}</bdi></h2><p>${esc(tname(t))} · ${POS[ppos(id)]||''} · الجولة ${g}</p></div><button type="button" class="x" data-x aria-label="إغلاق">✕</button>`;
+  if(lv)psDraw();else psLoad();
+  // the page behind stops scrolling; where the scrollbar takes room (desktop) that room is kept, so nothing shifts
+  if(!sheet.open){const de=document.documentElement;de.style.setProperty('--sbw',Math.max(0,innerWidth-de.clientWidth)+'px');de.classList.add('lock');if(sheet.showModal)sheet.showModal();else sheet.setAttribute('open','')}
+  sheet.querySelector('.psb').scrollTop=0}
+// closing hands the keyboard back to the player's card, also when the lineup was drawn again meanwhile
+function psDone(){if(sheet.open)return;const o=ps;ps=null;document.documentElement.classList.remove('lock');if(!o)return;
+  const b=o.from?.isConnected?o.from:v2.querySelector(`.pitch[data-e="${o.e}"] .pt[data-p="${o.id}"]`);
+  if(b&&(!document.activeElement||document.activeElement==document.body))b.focus({preventScroll:true})}
+function psClose(){if(!sheet.open)return;if(sheet.close)sheet.close();else{sheet.removeAttribute('open');psDone()}}
+sheet.addEventListener('close',psDone);
+sheet.addEventListener('click',ev=>{if(ev.target===sheet||ev.target.closest('[data-x]'))psClose();else if(ev.target.closest('[data-retry]')&&ps)psLoad()});
+addEventListener('hashchange',psClose);
+v2.addEventListener('click',ev=>{const b=ev.target.closest('.pt[data-p]'),box=b?.closest('.pitch[data-e]');if(box&&window.RSLlive)psOpen(+b.dataset.p,+box.dataset.e,+box.dataset.g,!!box.dataset.lv,b)});
 
 // where a team stands in the group right now: the live table while a round runs, else the last confirmed round
 function standing(e){
@@ -233,6 +294,8 @@ function team(e,g){
   const trs=S.tr[g]?.[e]||[],subs=S.subs[g]?.[e]||[],sw=swapAll(g,e);
   const hitTxt=hg[3]?(g>=GROSS?`<bdi dir="ltr">-${hg[3]}</bdi> خصم من المجموع`:'بعد خصم '+hg[3]):'';
   const field=lv?window.RSLlive.lineup(lv):pitch(g,e);
+  // an old round's lines are asked for now, so a tap on a player finds them ready
+  if(!lv)window.RSLlive?.warm(g);
   let h=`<div class="vh"><div class="wrap"><div class="chips" role="group" aria-label="الفرق">${ents.map(x=>`<button type="button" data-h="#team-${x}-gw${g}" aria-pressed="${x==e}">${esc(nick(x))}</button>`).join('')}</div>
    <h1 style="margin-top:14px">${esc(nick(e))}</h1><p class="sub">${esc(lr(latest,e)?.team||'')} · ${st?'المركز '+st.rank+' بالدوري':''} · <a class="lk" href="#h2h-${e}-${order(latest).find(x=>x!=e)}">قارنه بفريق ثاني</a></p>
    ${gwChips(gl,g,x=>`#team-${e}-gw${x}`)}</div></div>
@@ -242,7 +305,7 @@ function team(e,g){
    <div><small>الترتيب العام</small><b>${hg[5]?num(hg[5]):'—'}</b><i>بين كل اللاعبين</i></div>
    <div><small>قيمة الفريق</small><b>${hg[6]?(hg[6]/10).toFixed(1):'—'}</b><i>مليون</i></div>
   </div>
-  ${field}${lv?window.RSLlive.key:isFinal(g)?'':'<p class="hint pk"><i class="k done"></i>انحسبت نقاطه <i class="k pre"></i>باقي له، ومكتوب الخصم. النقاط اللحظية بصفحة اللايف.</p>'}
+  ${field}${lv?window.RSLlive.key:isFinal(g)?'<p class="hint">اضغط على أي لاعب تشوف تفاصيل نقاطه.</p>':'<p class="hint pk"><i class="k done"></i>انحسبت نقاطه <i class="k pre"></i>باقي له، ومكتوب الخصم. النقاط اللحظية بصفحة اللايف. اضغط على أي لاعب تشوف تفاصيل نقاطه.</p>'}
   <div class="box" style="margin-top:12px"><div class="row" style="margin-top:0"><span>${isBus(g,e)?`🛡️ الدفاع ×2: ${busPts(g,e)} · بدون كابتن`:`الكابتن: ${esc(capName(g,e))} (${capPts(g,e)})`}</span>${S.chip[g]?.[e]?`<span class="chip">${esc(chipName(S.chip[g][e]))}</span>`:''}${hg[3]?`<span class="hit">خصم ${hg[3]}</span>`:''}<span>الدكة ${hg[4]}</span></div>
    ${trs.length?'<p class="nt" style="font-weight:700">انتقالات الجولة</p>'+trs.map(([o,i])=>trRow(g,o,i,sw)).join('')+(sw?SWAPNOTE:''):'<p class="nt m">ما سوّى انتقالات بهالجولة.</p>'}
    ${subs.map(([i,o])=>`<p class="nt">من الدكة: ${esc(pn(i))} دخل بدال ${esc(pn(o))} وجاب ${pts(g,i)}</p>`).join('')}${lv?lv.subs.map(([i,o])=>`<p class="nt">↑ <bdi>${esc(pn(i))}</bdi> بيدخل بدال <bdi>${esc(pn(o))}</bdi> (ما لعب)</p>`).join(''):''}
@@ -400,8 +463,10 @@ window.RSL={load,get S(){return S},D,R,RG,v2,setTab,pitchBox,oppTxt,esc,nick,pn,
   // running round, and a count made with no match data and no official points (dead) is only the stored numbers again.
   // over: every match of the round has been played and the round only waits for the fantasy site to confirm it
   live(rows,{g,demo,dead,over}){const c=new Map();
-    if(demo||g!==S.cur||isFinal(g)){LV=null;return}
-    if(!dead)LV={g,over,by:Object.fromEntries(rows.map(r=>[r.e,r])),p:id=>{let v=c.get(id);if(v==null)c.set(id,v=window.RSLlive.est(id).p);return v}}}};
+    if(demo||g!==S.cur||isFinal(g))LV=null;
+    else if(!dead)LV={g,over,by:Object.fromEntries(rows.map(r=>[r.e,r])),p:id=>{let v=c.get(id);if(v==null)c.set(id,v=window.RSLlive.est(id).p);return v}};
+    // an open player sheet follows the count
+    if(ps?.lv)psDraw()}};
 
 let busy=0;
 const running=()=>!!(window.RSLlive&&S.cur&&!isFinal(S.cur)&&Object.keys(S.picks[S.cur]||{}).length);

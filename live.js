@@ -46,6 +46,8 @@ function pick(){
   games=s.games;det=s.det;OFF=s.OFF;OFX=s.OFX}
 // one player's official line for one match; null until the official numbers are here
 const sumPts=x=>(x?.stats||[]).reduce((a,s)=>a+(s.points||0),0);
+// a player's lines for one match as [stat, how many, points], named as the fantasy site names them
+const rowsOf=x=>(x?.stats||[]).map(s=>[s.identifier,s.value,s.points||0]),sumRows=l=>l.reduce((a,x)=>a+x[2],0);
 function offOf(pid,f){
   const fx=OFF&&OFX?.find(x=>x.team_h==f.h&&x.team_a==f.a);if(!fx)return null;
   const ex=OFF[pid]?.find(x=>x.fixture==fx.id),sv=k=>ex?.stats.find(s=>s.identifier==k);
@@ -60,9 +62,10 @@ function offFix(pid,f,gm,d,r){
   const oa=o.sv('assists')?.value||0,ea=r.ev.filter(e=>e[0]=='assist').length;
   for(let k=ea;k<oa;k++){const key=pid+':'+o.ex.fixture+':'+k;OSEEN[key]??=Math.max(1,Math.round(d.gameTime||90));
     r.ev.push(['assist',{num:'f'+k,order:pid,gameTime:OSEEN[key],addedTime:0,gameTimeDisplay:OSEEN[key]+"'"},gm])}
-  if(oa>ea)r.p+=(oa-ea)*SC.assist;
-  r.p+=(o.sv('fmmp')?.points||0)+(o.sv('winning_goals')?.points||0);
-  if(o.bon){r.p+=o.bon;r.bon=o.bon}
+  if(oa>ea)r.bd=[...r.bd.filter(x=>x[0]!='assists'),['assists',oa,oa*SC.assist]];
+  for(const k of['fmmp','winning_goals']){const s=o.sv(k);if(s?.points)r.bd.push([k,s.value,s.points])}
+  if(o.bon){r.bd.push(['bonus',o.sv('bonus').value,o.bon]);r.bon=o.bon}
+  r.p=sumRows(r.bd);
   return r}
 const esc=T.esc,nick=T.nick,pn=T.pn,pteam=T.pteam,ppos=T.ppos;
 const tidOf={};
@@ -97,12 +100,12 @@ function est(pid){
   if(parts.some(x=>x&&x.off)||(parts.includes(null)&&parts.some(x=>x&&x.st!='pre')))return {st:parts.some(x=>x?.st=='live')?'live':parts.some(x=>x?.st=='pre')?'pre':om?'done':'dnp',p:off,ev:[],off:1};
   const ok=parts.filter(Boolean),p=ok.reduce((a,x)=>a+x.p,0)+(parts.includes(null)?off:0),ev=ok.flatMap(x=>x.ev),bon=ok.reduce((a,x)=>a+(x.bon||0),0);
   const st=['live','pre','bench','done','dnp'].find(k=>ok.some(x=>x.st==k))||'dnp';
-  return {st:st=='done'&&ok.some(x=>x.st=='pre')?'pre':st,p,ev,bon,ko:ok.find(x=>x.ko)?.ko};
+  return {st:st=='done'&&ok.some(x=>x.st=='pre')?'pre':st,p,ev,bon,ko:ok.find(x=>x.ko)?.ko,parts};
 }
 // a match the fantasy site has finished counts exactly what the site gives; bonus shows only once the site adds it
 function one(pid,f){
   const r=estOne(pid,f),o=demo?null:offOf(pid,f);if(!o?.fin)return r;
-  return {st:o.mins>0?'done':'dnp',p:o.tot,ev:r.ev||[],mins:o.mins,bon:o.bon}}
+  return {st:o.mins>0?'done':'dnp',p:o.tot,ev:r.ev||[],mins:o.mins,bon:o.bon,bd:rowsOf(o.ex),src:'off'}}
 function estOne(pid,f){
   const pos=ppos(pid),gm=f.game,d=gm&&det[gm.id];
   if(!gm)return f.st?{off:1}:{st:'pre',p:0,ev:[],ko:f.ko};
@@ -116,28 +119,59 @@ function estOne(pid,f){
   const subIn=evs.find(x=>/sub/i.test(x.eventType?.name)&&x.playerId==m.id),subOut=evs.find(x=>/sub/i.test(x.eventType?.name)&&(x.extraPlayers||[]).includes(m.id));
   if(!mins&&lm){if(lm.status==1)mins=Math.max(1,Math.round((subOut?.gameTime)||d.gameTime||0));else if(subIn)mins=Math.max(1,Math.round((d.gameTime||90)-subIn.gameTime))}
   if(!mins)return {st:live&&lm?.status!=1&&!subOut?'bench':'dnp',p:0,ev:[]};
-  let p=mins>=60?2:1;
-  for(const x of evs){const n=x.eventType?.name||'',sub=x.eventType?.subTypeName||'';
-    if(isGoal(x)&&!/own/i.test(sub+n)&&x.playerId==m.id){p+=SC.goal[pos];ev.push(['goal',x,gm])}
-    else if(isGoal(x)&&!/own/i.test(sub+n)&&(x.extraPlayers||[])[0]==m.id){p+=SC.assist;ev.push(['assist',x,gm])}
-    else if(/own/i.test(sub+n)&&x.playerId==m.id){p+=SC.og;ev.push(['og',x,gm])}
-    else if(/red/i.test(n)&&x.playerId==m.id){p+=SC.red;ev.push(['red',x,gm])}
-    else if(/yellow/i.test(n)&&x.playerId==m.id){p+=SC.yellow;ev.push(['yellow',x,gm])}
-    else if(/miss/i.test(n+sub)&&/pen/i.test(n+sub)&&x.playerId==m.id){p+=SC.penmiss;ev.push(['penmiss',x,gm])}}
+  // every line of the count is kept as [stat, how many, points]; the player's points are their sum
+  const bd=[['minutes',mins,mins>=60?2:1]],add=(k,v,pt)=>{if(pt)bd.push([k,v,pt])},n={goal:0,assist:0,og:0,red:0,yellow:0,penmiss:0},hit=(k,x)=>{n[k]++;ev.push([k,x,gm])};
+  for(const x of evs){const nm=x.eventType?.name||'',sub=x.eventType?.subTypeName||'';
+    if(isGoal(x)&&!/own/i.test(sub+nm)&&x.playerId==m.id)hit('goal',x);
+    else if(isGoal(x)&&!/own/i.test(sub+nm)&&(x.extraPlayers||[])[0]==m.id)hit('assist',x);
+    else if(/own/i.test(sub+nm)&&x.playerId==m.id)hit('og',x);
+    else if(/red/i.test(nm)&&x.playerId==m.id)hit('red',x);
+    else if(/yellow/i.test(nm)&&x.playerId==m.id)hit('yellow',x);
+    else if(/miss/i.test(nm+sub)&&/pen/i.test(nm+sub)&&x.playerId==m.id)hit('penmiss',x)}
+  add('goals_scored',n.goal,n.goal*SC.goal[pos]);add('assists',n.assist,n.assist*SC.assist);add('own_goals',n.og,n.og*SC.og);
+  add('red_cards',n.red,n.red*SC.red);add('yellow_cards',n.yellow,n.yellow*SC.yellow);add('penalties_missed',n.penmiss,n.penmiss*SC.penmiss);
   const opp=[d.homeCompetitor,d.awayCompetitor].find(c=>c.id!=m.competitorId),con=Math.max(0,opp?.score??0);
-  if(mins>=60&&con==0)p+=SC.cs[pos];
+  if(mins>=60&&con==0)add('clean_sheets',1,SC.cs[pos]);
   // per-stat points, thresholds read from the fantasy site's own live breakdown
-  const cbi=stat(lm,/^Clearances$/i)+stat(lm,/^Interceptions$/i)+stat(lm,/^Blocks$/i);
-  if(pos==1){p-=Math.max(0,con-1);p+=Math.floor(stat(lm,/^Goalkeeper Saves$/i)/2)+Math.floor(cbi/10)}
-  else{if(pos==2)p-=Math.floor(con/2);
-    p+=Math.floor(stat(lm,/^Tackles Won$/i)/(pos==4?2:3));
-    p+=Math.floor(stat(lm,/^Passes Completed$/i)/40);
-    p+=Math.floor(cbi/6);
-    p+=Math.floor(stat(lm,/^Shots On Target$/i)/(pos==2?2:3));
-    p+=Math.floor(stat(lm,/^Big Chances Created$/i)/(pos==2?1:2));
-    p-=Math.floor(stat(lm,/^Big Chances Missed$/i)/2)}
-  return offFix(pid,f,gm,d,{st:live&&!subOut&&(lm?.status==1||subIn)?'live':'done',p,ev,mins,bon:0});
+  const cbi=stat(lm,/^Clearances$/i)+stat(lm,/^Interceptions$/i)+stat(lm,/^Blocks$/i),per=(k,re,by,sign=1)=>{const v=stat(lm,re);add(k,v,sign*Math.floor(v/by))};
+  if(pos==1){add('goals_conceded',con,-Math.max(0,con-1));per('saves',/^Goalkeeper Saves$/i,2);add('clearances_blocks_interceptions',cbi,Math.floor(cbi/10))}
+  else{if(pos==2)add('goals_conceded',con,-Math.floor(con/2));
+    per('won_tackle',/^Tackles Won$/i,pos==4?2:3);
+    per('accurate_pass',/^Passes Completed$/i,40);
+    add('clearances_blocks_interceptions',cbi,Math.floor(cbi/6));
+    per('shot_target',/^Shots On Target$/i,pos==2?2:3);
+    per('big_chance_created',/^Big Chances Created$/i,pos==2?1:2);
+    per('big_chance_missed',/^Big Chances Missed$/i,2,-1)}
+  return offFix(pid,f,gm,d,{st:live&&!subOut&&(lm?.status==1||subIn)?'live':'done',p:sumRows(bd),ev,mins,bon:0,bd,src:'est'});
 }
+
+// What a player's number is made of, one entry per match of his club this round. The lines are the fantasy site's own
+// once it has settled the match (src 'off'); while a match runs they are this page's count from the match events
+// ('est'). rows is null when a match has points but their lines could not be read. offSoFar: what the site gives so far.
+function explain(pid){
+  const t=pteam(pid),x=est(pid);
+  const ms=fixtures().filter(f=>f.h==t||f.a==t).map((f,i)=>{const gm=f.game,pt=x.parts?.[i],o=demo?null:offOf(pid,f),on=gm?.statusGroup==3;
+    const over=!on&&!!(f.dn||gm?.statusGroup==4||offFin(f));
+    return {h:f.h,a:f.a,on,over,sc:gm&&gm.statusGroup>=3?[gm.homeCompetitor.score,gm.awayCompetitor.score]:f.dn&&f.hs!=null?[f.hs,f.as]:null,
+      tag:on?String(gm.gameTimeDisplay||''):over?'انتهت':when(gm?.startTime||f.ko),
+      rows:x.parts?(pt?pt.bd||[]:null):o?rowsOf(o.ex):null,src:x.parts?pt?.src||'':'off',st:pt?.st||'',offSoFar:o?.ex?o.tot:null}});
+  return {p:x.p,st:x.st,ms}}
+// the same for a round this page is not counting (an old one): its official lines are fetched when a player is opened
+const RND={};
+function roundOff(n){
+  const c=RND[n];if(c&&(c.fin||Date.now()-c.t<60000))return c.p;
+  const p=Promise.all([fetch(`${FAPI}event/${n}/live/?lite=1`,{cache:'no-store'}),fetch(`${FAPI}fixtures/?event=${n}`,{cache:'no-store'})])
+    .then(async([a,b])=>{if(!a.ok||!b.ok)throw 0;return {off:await a.json(),fx:await b.json()}});
+  RND[n]={t:Date.now(),fin:T.isFinal(n),p};p.catch(()=>{if(RND[n]?.p==p)delete RND[n]});return p}
+async function explainOld(pid,n){
+  const {off,fx}=await roundOff(n),ex=off[pid]||[],t=pteam(pid),fin=T.isFinal(n);
+  // the matches he has lines for; a player with none is shown against his club's matches of that round
+  const ms=fx.filter(f=>ex.length?ex.some(x=>x.fixture==f.id):f.team_h==t||f.team_a==t).sort((a,b)=>String(a.kickoff_time).localeCompare(String(b.kickoff_time))).map(f=>{
+    const over=!!(f.finished||f.finished_provisional),on=!!f.started&&!over;
+    // a match still running in a round that is not final: its lines stay on the live page, one minute late
+    return {h:f.team_h,a:f.team_a,on:false,over,wait:on&&!fin,sc:over&&f.team_h_score!=null?[f.team_h_score,f.team_a_score]:null,
+      tag:over?'انتهت':on?'شغالة':f.kickoff_time?when(f.kickoff_time):'',rows:on&&!fin?null:rowsOf(ex.find(x=>x.fixture==f.id)),src:'off',st:'',offSoFar:null}});
+  return {ms}}
 
 // live auto-subs as the fantasy site will apply them: a starter whose matches are over without playing makes way
 // for the first bench player (in bench order) who has played, keeping at least 1 GK, 3 DEF, 2 MID, 1 FWD
@@ -287,10 +321,10 @@ function render(){
 function draw(){
   if(!S.picks[g]||!Object.keys(S.picks[g]).length){if(!view.watch)T.v2.innerHTML=head('التشكيلات تطلع بعد ديدلاين الجولة')+`<div class="wrap pull">${strip([])}</div>`;return}
   // the table goes to the other pages too, so they count the running round exactly as this page does
-  const rows=table(),allDone=fixtures().every(f=>f.dn||f.game?.statusGroup==4);
+  const rows=lastRows=table(),allDone=fixtures().every(f=>f.dn||f.game?.statusGroup==4);
   T.live?.(rows,{g,demo:!!demo,dead:!games.length&&!OFF,over:allDone});
   if(view.watch)return view.watch();
-  const fd=feed(rows);lastRows=rows;lastFeed=fd;
+  const fd=feed(rows);lastFeed=fd;
   if(seen){fd.forEach(x=>{if(!seen.has(x.key))fresh.add(x.key)})}seen=new Set(fd.map(x=>x.key));
   if(view.e)return team(rows,fd);
   const nets=rows.map(r=>r.gross),hi=Math.max(...nets),lo=Math.min(...nets);
@@ -377,8 +411,8 @@ function lineup(r){const e=r.e;
   const card=x=>{const t=pteam(x.id),fs=fixtures().filter(f=>f.h==t||f.a==t),pre=x.st=='pre'||x.st=='none';
     return {id:x.id,badge:bus(e)?(x.m>=2?'×2':''):x.f==1?'C':x.f==2?'V':'',sub:x.in?'in':x.out?'out':'',tag:x.st=='dnp'||x.st=='bench'?ST[x.st][0]:'',bon:x.bon,off:x.st=='dnp',
       bar:pre?(fs.length?T.oppTxt(fs,t):'–'):x.m>0?x.v:x.p,cls:pre?'pre':x.st=='live'||x.st=='bench'?'live':'done'}};
-  return T.pitchBox(r.pl.slice(0,11).map(card),r.pl.slice(11).map(card))}
-const KEY='<p class="hint pk"><i class="k live"></i>يلعب الحين <i class="k done"></i>خلصت مباراته <i class="k pre"></i>باقي له، ومكتوب الخصم · ⏳ على دكة فريقه · ✗ ما لعب · ↑↓ تبديل تلقائي متوقع · B بونص رسمي.</p>';
+  return T.pitchBox(r.pl.slice(0,11).map(card),r.pl.slice(11).map(card),{e,g,lv:1})}
+const KEY='<p class="hint pk"><i class="k live"></i>يلعب الحين <i class="k done"></i>خلصت مباراته <i class="k pre"></i>باقي له، ومكتوب الخصم · ⏳ على دكة فريقه · ✗ ما لعب · ↑↓ تبديل تلقائي متوقع · B بونص رسمي. اضغط على أي لاعب تشوف تفاصيل نقاطه.</p>';
 function team(rows,fd){
   const r=rows.find(x=>x.e==view.e)||rows[0];const e=r.e;
   const p=lineup(r);
@@ -463,6 +497,8 @@ window.RSLlive={
   next(){nextPage()},
   stop(){gen++;clearTimeout(timer);clearInterval(clock);timer=0},
   est:id=>est(id),lineup,qTxt:r=>qTxt(r),key:KEY,
+  // one player's points line by line: in the round being counted now (explain) or in an old round (old)
+  explain,old:explainOld,warm:n=>{roundOff(n).catch(()=>{})},row:e=>lastRows.find(r=>r.e==e),
   replay(){seen=new Set();render()}
 };
 T.v2.addEventListener('click',ev=>{const tr=ev.target.closest('.lt tr[data-e]');if(tr)location.hash='#live-'+tr.dataset.e;
