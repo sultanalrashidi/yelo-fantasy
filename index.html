@@ -28,7 +28,7 @@ section{padding:30px 0 4px}
 .scroll{overflow-x:auto}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
-<link rel="stylesheet" href="team.css?v=c1aa0274">
+<link rel="stylesheet" href="team.css?v=661a55dc">
 </head>
 <body>
 
@@ -48,7 +48,7 @@ section{padding:30px 0 4px}
   <div class="lg" id="lg">دوري يلو · فانتزي دوري روشن</div>
   <nav class="pills" id="pills" aria-label="الجولات"></nav>
 </div></header>
-<div class="wrap head"><h1 id="headline"></h1><p id="status"></p><a id="nxt" class="nxtb" href="#live" hidden></a></div>
+<div class="wrap head" data-t="0"><h1 id="headline"></h1><p id="status"></p><a id="nxt" class="nxtb" href="#live" hidden></a></div>
 
 <style>
 .hero{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:-62px}
@@ -64,7 +64,7 @@ section{padding:30px 0 4px}
 .hc .big small{font:700 15px/1 var(--ar)}
 .hc .ln{font-size:16px;font-weight:500;line-height:1.8;margin-top:auto}
 </style>
-<div class="wrap"><div class="hero" id="hero"></div></div>
+<div class="wrap" data-t="0"><div class="hero" id="hero"></div></div>
 
 <style>
 .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -79,7 +79,7 @@ section{padding:30px 0 4px}
 .meta .chip{background:var(--snap);color:#0b0626}.meta .hit{background:var(--red);color:#fff}
 .cd .ln{grid-column:1/-1;margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:16px;line-height:1.8}
 </style>
-<section><div class="wrap"><h2>الباقين</h2><div class="cards" id="cards"></div></div></section>
+<section data-t="0"><div class="wrap"><h2>الباقين</h2><div class="cards" id="cards"></div></div></section>
 
 <style>
 table{width:100%;border-collapse:collapse;background:var(--card);border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
@@ -91,7 +91,7 @@ td.n{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
 .mv{font-size:13px;font-weight:700;margin-inline-start:4px}.mv.u{color:var(--up)}.mv.d{color:var(--red)}
 .who b{display:block;font-size:16px;font-weight:700;line-height:1.35}.who span{font-size:13px;color:var(--mute)}
 </style>
-<section><div class="wrap"><h2>الترتيب العام</h2>
+<section data-t="1"><div class="wrap"><h2>الترتيب العام</h2>
 <table><thead><tr><th>#</th><th>اللاعب</th><th>الجولة</th><th>المجموع</th></tr></thead><tbody id="rows"></tbody></table>
 </div></section>
 
@@ -102,7 +102,7 @@ td.n{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
 .lgd{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 10px 4px;font-size:13px;font-weight:500}
 .lgd i{display:inline-block;width:10px;height:10px;border-radius:5px;margin-inline-end:5px;vertical-align:middle}
 </style>
-<section><div class="wrap"><h2>تطوّر الترتيب</h2>
+<section data-t="1"><div class="wrap"><h2>تطوّر الترتيب</h2>
 <div class="chart"><svg id="svg" role="img" aria-label="رسم تطور ترتيب كل لاعب عبر الجولات"></svg><div class="lgd" id="lgd"></div></div>
 </div></section>
 
@@ -114,7 +114,7 @@ td.n{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
 .st p{margin:0;font-size:13px;line-height:1.6;color:var(--mute)}
 footer{padding:28px 0 40px;color:var(--mute);font-size:13px;line-height:1.8}
 </style>
-<section><div class="wrap"><h2 id="sth">إحصائيات الموسم</h2><div class="st" id="stats"></div>
+<section data-t="2"><div class="wrap"><h2 id="sth">إحصائيات الموسم</h2><div class="st" id="stats"></div>
 <div class="scroll" style="margin-top:12px"><table class="tight"><thead><tr><th>اللاعب</th><th>بطل الجولة</th><th>مرقعة الجولة</th><th>خصومات</th><th>نقاط الدكة</th><th>أفضل جولة</th></tr></thead><tbody id="srows"></tbody></table></div>
 </div></section>
 <footer><div class="wrap">البيانات من fantasy.spl.com.sa · بطل ومرقعة الجولة محسوبين قبل خصم الانتقالات من الجولة 17، وقبلها بعد الخصم · الصفحة تتحدث بعد كل جولة</div></footer>
@@ -201,7 +201,7 @@ show(h&&R.some(r=>r.gw==h[1])?+h[1]:R[R.length-1].gw);
 addEventListener('hashchange',()=>{const m=location.hash.match(/^#gw(\d+)$/);if(m)show(+m[1])});
 }
 </script>
-<script src="team.js?v=2c35f206"></script>
+<script src="team.js?v=50b21718"></script>
 <script src="live.js?v=5358eed0"></script>
 </body>
 </html>

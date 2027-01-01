@@ -25,6 +25,38 @@ const tabs=document.createElement('nav');tabs.className='tabs';tabs.setAttribute
 tabs.innerHTML=`<a id="t1" href="#gw${latest}">ملخص <br>الجولة</a><a id="t7" href="#next">الجولة <br>الجاية</a><a id="t5" href="#stats">الأرقام</a><a id="t6" href="#live" class="lv">لايف</a><a id="t3" href="#team">الفرق</a><a id="t4" href="#h2h">المقارنة</a>`;
 document.querySelector('.top .wrap').prepend(tabs);
 const setTab=id=>tabs.querySelectorAll('a').forEach(a=>{if(a.id===id){a.setAttribute('aria-current','page');const n=tabs.closest('nav')||tabs,r=a.getBoundingClientRect(),p=n.getBoundingClientRect();if(r.left<p.left||r.right>p.right)n.scrollBy({left:r.left-p.left-(p.width-r.width)/2})}else a.removeAttribute('aria-current')});
+// sub-pages inside every page: each block gets a tab number and only the chosen tab shows. Nothing is removed.
+const SUBS=[
+  [/^#live-\d/,'lt',['التشكيلة','أخباره'],(el)=>el.matches('.fd')?1:0],
+  [/^#live/,'lv',['الترتيب','الأخبار','المواجهة'],(el,t)=>el.matches('.toast')?-1:/^الأخبار/.test(t)?1:/^مواجهة/.test(t)?2:0],
+  [/^#next/,'nx',['الددلاين','المباريات'],(el,t)=>/^المباريات/.test(t)?1:0],
+  [/^#team/,'tm',['التشكيلة','التقرير','الجولات','الانتقالات'],(el,t)=>/^(التقرير|إحصائيات)/.test(t)?1:/^(نقاط كل|أكثر اللاعبين)/.test(t)?2:/^سجل/.test(t)?3:0],
+  [/^#stats/,'st',['البطاقات','الفلتات','سواد الوجه','المستحنكين'],(el,t)=>/^فلتات/.test(t)?1:/^سواد/.test(t)?2:/^المستحنكين/.test(t)?3:el.tagName=='SECTION'?-1:0],
+  [/^#h2h/,'hh',['الملخص','البطاقات','اللاعبين','الجولات'],(el,t)=>/^البطاقات/.test(t)?1:/^(اللي صنع|الأساسيين)/.test(t)?2:/^كل جولة/.test(t)?3:0],
+  [/^#moves/,'',[],null],
+  [/^(#gw\d+)?$/,'hm',['الجولة','الترتيب','الإحصائيات'],null],
+];
+const subs=document.createElement('nav');subs.className='subs';subs.setAttribute('aria-label','أقسام الصفحة');
+document.querySelector('.top .wrap').append(subs);
+let subKey='',subAt=0;
+function subDraw(){
+  const c=SUBS.find(x=>x[0].test(location.hash))||SUBS.at(-1),[,key,labels,pick]=c;
+  if(key!==subKey){subKey=key;subAt=0}
+  if(pick)[...v2.children].forEach(ch=>{
+    const us=ch.matches('.wrap.pull')?[...ch.children]:ch.tagName=='SECTION'?[ch]:[];
+    us.forEach(u=>{const t=pick(u,(u.querySelector('h2')?.textContent||'').trim());if(t>=0)u.dataset.t=t;else delete u.dataset.t})});
+  if(subAt>=labels.length)subAt=0;
+  const b=document.body;
+  if(labels.length>1)b.dataset.sub=subAt;else delete b.dataset.sub;
+  const pull=v2.querySelector(':scope>.wrap.pull');
+  b.classList.toggle('flat',!!pick&&labels.length>1&&!(pull&&[...pull.children].some(u=>u.dataset.t==subAt)));
+  const h=labels.length>1?labels.map((l,i)=>`<button type="button" data-s="${i}" aria-pressed="${i==subAt}">${l}</button>`).join(''):'';
+  if(subs.innerHTML!==h)subs.innerHTML=h;
+  subs.hidden=!h;
+}
+subs.addEventListener('click',ev=>{const x=ev.target.closest('button[data-s]');if(!x)return;subAt=+x.dataset.s;subDraw();scrollTo(0,0)});
+new MutationObserver(subDraw).observe(v2,{childList:true});
+addEventListener('hashchange',subDraw);subDraw();
 
 const pn=id=>S.players[id]?.[0]??String(id);
 const pteam=id=>S.players[id]?.[1];

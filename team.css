@@ -255,3 +255,19 @@ body.v2 #v2{display:block}
 @media(max-width:360px){.tabs a{font-size:11px;padding:6px 2px}}
 
 .mg{margin-top:8px;padding-top:7px;border-top:1px dashed var(--line);display:grid;gap:5px;text-align:center}.mg div{line-height:1.35}.mg b{display:block;font-size:12.5px;font-weight:700;color:var(--ink);white-space:nowrap}.mg small{font-size:10.5px;color:var(--mute);font-weight:700}.mg span{display:block;font-size:11.5px;color:var(--mute);white-space:nowrap}
+
+/* sub-pages */
+.top .wrap{display:flex;flex-direction:column}
+header.top{top:-37px}
+.top .lg{order:-1;height:21px;line-height:21px;margin:0 0 6px}
+.subs{display:flex;gap:2px;margin-top:8px;border-bottom:1px solid rgba(255,255,255,.14);order:9}
+.subs[hidden]{display:none}
+.subs button{flex:1 1 0;min-width:0;height:42px;padding:0 4px;border:0;background:none;color:rgba(255,255,255,.66);font:700 14px/1 var(--ar);cursor:pointer;white-space:nowrap;border-bottom:3px solid transparent;margin-bottom:-1px}
+.subs button[aria-pressed=true]{color:#fff;border-bottom-color:var(--snap)}
+.subs button:focus-visible{outline:3px solid var(--snap);outline-offset:-3px}
+.top:has(.subs:not([hidden])){padding-bottom:0}
+body[data-sub="0"] [data-t]:not([data-t="0"]),body[data-sub="1"] [data-t]:not([data-t="1"]),body[data-sub="2"] [data-t]:not([data-t="2"]),body[data-sub="3"] [data-t]:not([data-t="3"]){display:none!important}
+body.flat .vh{padding-bottom:6px}
+body.flat #v2>.wrap.pull{margin-top:0}
+#v2 .box .lg{color:var(--ink);overflow:visible;white-space:normal}
+@media(max-width:360px){.subs button{font-size:13px}}
