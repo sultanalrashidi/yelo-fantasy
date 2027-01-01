@@ -23,8 +23,8 @@ async function offLoad(){if(demo&&!window.RSL_OFFTEST||Date.now()-offAt<45000)re
 const sumPts=x=>(x?.stats||[]).reduce((a,s)=>a+(s.points||0),0);
 function offOf(pid,f){
   const fx=OFF&&OFX?.find(x=>x.team_h==f.h&&x.team_a==f.a);if(!fx)return null;
-  const ex=OFF[pid]?.find(x=>x.fixture==fx.id),sv=k=>ex?.stats.find(s=>s.identifier==k),bo=fx.stats?.find(s=>s.identifier=='bonus');
-  return {ex,sv,fin:fx.finished||fx.finished_provisional,tot:sumPts(ex),mins:sv('minutes')?.value||0,bon:sv('bonus')?.points||0,bonOut:!!(bo&&bo.h.length+bo.a.length)}}
+  const ex=OFF[pid]?.find(x=>x.fixture==fx.id),sv=k=>ex?.stats.find(s=>s.identifier==k);
+  return {ex,sv,fin:fx.finished||fx.finished_provisional,tot:sumPts(ex),mins:sv('minutes')?.value||0,bon:sv('bonus')?.points||0}}
 // what the fantasy site itself shows for a player in this round right now
 const offPts=pid=>OFF&&!demo&&!T.isFinal(g)?(OFF[pid]||[]).reduce((a,x)=>a+sumPts(x),0):S.pts[g]?.[pid]??0;
 const offMin=pid=>OFF&&!demo&&!T.isFinal(g)?(OFF[pid]||[]).some(x=>x.stats.some(s=>s.identifier=='minutes'&&s.value>0)):S.mins[g]?.[pid]>0;
@@ -37,7 +37,7 @@ function offFix(pid,f,gm,d,r){
     r.ev.push(['assist',{num:'f'+k,order:pid,gameTime:OSEEN[key],addedTime:0,gameTimeDisplay:OSEEN[key]+"'"},gm])}
   if(oa>ea)r.p+=(oa-ea)*SC.assist;
   r.p+=(o.sv('fmmp')?.points||0)+(o.sv('winning_goals')?.points||0);
-  if(o.bonOut){r.p+=o.bon-(r.bon||0);r.bon=o.bon}
+  if(o.bon){r.p+=o.bon;r.bon=o.bon}
   return r}
 const esc=T.esc,nick=T.nick,pn=T.pn,pteam=T.pteam,ppos=T.ppos;
 const tidOf={};
@@ -60,14 +60,6 @@ function member(pid,gm,d){
     if(s>bs){bs=s;best=m}}
   return memo[k]=bs>=2||(bs>=1&&web.length==1&&full.length<=2)?best:null;
 }
-// predicted bonus: the three best-rated players of a match (365 rating) get 3, 2, 1
-function bonusOf(d){
-  if(d._bm)return d._bm;const all=[];
-  for(const c of [d.homeCompetitor,d.awayCompetitor])for(const m of c?.lineups?.members||[]){const mn=parseFloat(String(m.stats?.find(x=>/^Minutes$/i.test(x.name))?.value||0));if(m.ranking>0&&mn>0)all.push(m)}
-  all.sort((a,b)=>b.ranking-a.ranking);const bm={};let pts=3;
-  all.slice(0,3).forEach((m,i)=>{if(i&&m.ranking<all[i-1].ranking)pts=3-i;bm[m.id]=Math.max(1,pts)});
-  return d._bm=bm;
-}
 const lineupOf=(d,cid,mid)=>[d.homeCompetitor,d.awayCompetitor].find(c=>c.id==cid)?.lineups?.members?.find(x=>x.id==mid);
 const stat=(lm,re)=>{const s=lm?.stats?.find(x=>re.test(x.name));return s?parseFloat(String(s.value)):0};
 
@@ -82,11 +74,10 @@ function est(pid){
   const st=['live','pre','bench','done','dnp'].find(k=>ok.some(x=>x.st==k))||'dnp';
   return {st:st=='done'&&ok.some(x=>x.st=='pre')?'pre':st,p,ev,bon,ko:ok.find(x=>x.ko)?.ko};
 }
-// a match the fantasy site has finished counts exactly what the site gives, plus predicted bonus until the real one is out
+// a match the fantasy site has finished counts exactly what the site gives; bonus shows only once the site adds it
 function one(pid,f){
   const r=estOne(pid,f),o=demo?null:offOf(pid,f);if(!o?.fin)return r;
-  const bon=o.bonOut?o.bon:r.bon||0;
-  return {st:o.mins>0?'done':'dnp',p:o.tot+(o.bonOut?0:bon),ev:r.ev||[],mins:o.mins,bon}}
+  return {st:o.mins>0?'done':'dnp',p:o.tot,ev:r.ev||[],mins:o.mins,bon:o.bon}}
 function estOne(pid,f){
   const pos=ppos(pid),gm=f.game,d=gm&&det[gm.id];
   if(!gm)return f.st?{off:1}:{st:'pre',p:0,ev:[],ko:f.ko};
@@ -120,8 +111,7 @@ function estOne(pid,f){
     p+=Math.floor(stat(lm,/^Shots On Target$/i)/(pos==2?2:3));
     p+=Math.floor(stat(lm,/^Big Chances Created$/i)/(pos==2?1:2));
     p-=Math.floor(stat(lm,/^Big Chances Missed$/i)/2)}
-  const bon=bonusOf(d)[m.id]||0;p+=bon;
-  return offFix(pid,f,gm,d,{st:live&&!subOut&&(lm?.status==1||subIn)?'live':'done',p,ev,mins,bon});
+  return offFix(pid,f,gm,d,{st:live&&!subOut&&(lm?.status==1||subIn)?'live':'done',p,ev,mins,bon:0});
 }
 
 // live auto-subs as the fantasy site will apply them: a starter whose matches are over without playing makes way
@@ -276,7 +266,7 @@ function draw(){
   h+=race(rows,allDone);
   h+=`<div class="box lt"><table><thead><tr><th>#</th><th>اللاعب</th><th>الجولة</th><th>المجموع</th></tr></thead><tbody>${rows.map(r=>{const d=r.was-r.rank;
     return `<tr data-e="${r.e}"${r.e==me?' class="me"':''}><td class="n">${r.rank}${d>0?`<span class="mv u">▲${d}</span>`:d<0?`<span class="mv d">▼${-d}</span>`:''}</td><td class="who"><b>${esc(nick(r.e))}${r.net==hi?' <em class="w">بطل</em>':r.net==lo?' <em class="l">مرقعة</em>':''}</b><span>✓${r.c.done} · ▶${r.c.live} · ⏳${r.c.left}${r.cap.length?` · C ${r.cap.map(x=>`<bdi>${esc(pn(x.id))}</bdi> ${x.v}`).join(' + ')}`:''}${r.subs.length?` · ↑ ${r.subs.map(([i])=>`<bdi>${esc(pn(i))}</bdi>`).join('، ')}`:''}${r.burn?` · 🔥 دكة ${r.burn}`:''}</span></td><td class="n big">${r.gross}${sub2(r)}</td><td class="n">${T.num(r.total)}</td></tr>`}).join('')}</tbody></table>
-   <p class="hint">✓ لعبوا · ▶ يلعبون الحين · ⏳ باقي لهم. ↑ دخل من الدكة · 🔥 نقاط انحرقت على الدكة. الجولة قبل الخصم والمجموع بعده، والبطل والمرقعة على الصافي. "تقديري" يعني نقاط ما نزلت في موقع الفانتزي للحين (مثل البونص المتوقع)، والباقي رسمي. اضغط على أي اسم تشوف تشكيلته لايف.</p></div></div>`;
+   <p class="hint">✓ لعبوا · ▶ يلعبون الحين · ⏳ باقي لهم. ↑ دخل من الدكة · 🔥 نقاط انحرقت على الدكة. الجولة قبل الخصم والمجموع بعده، والبطل والمرقعة على الصافي. "تقديري" يعني نقاط ما نزلت في موقع الفانتزي للحين، والبونص ينحسب أول ما ينزل رسمي. اضغط على أي اسم تشوف تشكيلته لايف.</p></div></div>`;
   h+=`<section><div class="wrap"><h2>الأخبار العاجلة</h2>${fd.length?`<div class="box fd">${fd.map(x=>item(x)).join('')}</div>`:'<div class="box"><p class="nt m" style="margin:0">للحين ما صار شي يخص لاعبينكم.</p></div>'}</div></section>`;
   h+=duel(rows);
   T.v2.innerHTML=h;fresh.clear();
@@ -357,7 +347,7 @@ function team(rows,fd){
    <h1 style="margin-top:14px">${esc(nick(e))} لايف</h1><p class="sub"><a class="lk" href="#live">← الترتيب اللايف</a> · <span id="ago">آخر تحديث ${ago()}</span></p></div></div>
    <div class="wrap pull"><div class="kp"><div><small>نقاط الجولة</small><b>${r.gross}</b><i>${[qTxt(r)||'رسمي',r.hit?`${ltr(-r.hit)} خصم`:''].filter(Boolean).join(' · ')}</i></div><div><small>المجموع</small><b>${T.num(r.total)}</b><i>المركز ${r.rank}</i></div>
    <div><small>لعبوا / يلعبون / باقي</small><b>${r.c.done} / ${r.c.live} / ${r.c.left}</b><i>من الأساسيين</i></div><div><small>الكابتن</small><b>${r.cap.reduce((t,x)=>t+x.v,0)}</b><i>${r.cap.map(x=>esc(pn(x.id))).join(' + ')||'—'}</i></div></div>${r.subs.length||r.burn?`<div class="box" style="margin-top:10px">${r.subs.map(([i,o])=>`<p class="nt" style="margin:0 0 4px">↑ <bdi>${esc(pn(i))}</bdi> بيدخل بدال <bdi>${esc(pn(o))}</bdi> (ما لعب)</p>`).join('')}${r.burn?`<p class="nt" style="margin:0">🔥 انحرق على الدكة ${r.burn} نقطة</p>`:''}</div>`:''}
-   ${p}<p class="hint">✓ لعب · ▶ يلعب الحين · ⏳ باقي · ✗ ما لعب · ↑↓ تبديل تلقائي متوقع · B بونص متوقع.</p>
+   ${p}<p class="hint">✓ لعب · ▶ يلعب الحين · ⏳ باقي · ✗ ما لعب · ↑↓ تبديل تلقائي متوقع · B بونص رسمي.</p>
    ${mine.length?`<div class="box fd" style="margin-top:12px">${mine.map(x=>item(x)).join('')}</div>`:''}</div>`;
 }
 
