@@ -287,3 +287,4 @@ body.flat .vh{padding-bottom:6px}
 body.flat #v2>.wrap.pull{margin-top:0}
 #v2 .box .lg{color:var(--ink);overflow:visible;white-space:normal}
 @media(max-width:360px){.subs button{font-size:13px}}
+.bar i.now{background:repeating-linear-gradient(135deg,var(--band) 0 6px,color-mix(in srgb,var(--band) 50%,transparent) 6px 12px)}

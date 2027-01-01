@@ -9,7 +9,7 @@ const T365={14895:'HAZ',8947:'QAD',8946:'AHL',8943:'ETT',8942:'FAT',55800:'KLD',
 // RSL Fantasy scoring (bootstrap game_config.scoring); bonus is left out until the fantasy site adds it
 const SC={goal:{1:6,2:6,3:5,4:5},cs:{1:5,2:4,3:1,4:0},gc:{1:-1,2:-1,3:0,4:0},assist:3,yellow:-1,red:-3,og:-2,penmiss:-2};
 
-let S,g,timer=0,clock=0,games=[],det={},last=0,err='',seen=null,fresh=new Set(),view={e:0,a:0,b:0},memo={},lastRows=[],lastFeed=[],lastPitch='',pitchEl=null;
+let S,g,timer=0,clock=0,gen=0,games=[],det={},last=0,err='',seen=null,fresh=new Set(),view={e:0,a:0,b:0},memo={},lastRows=[],lastFeed=[],lastPitch='',pitchEl=null;
 let me=+(localStorage.getItem('rsl_me')||0),ac=null;
 // demo mode (demo.json): replays a finished round's real matches as if live, sped up, in waves
 let demo=null,raw={};
@@ -285,8 +285,12 @@ function render(){
   pos.forEach(([q,x])=>{const el=x&&T.v2.querySelector(q);if(el)el.scrollLeft=x});
 }
 function draw(){
-  if(!S.picks[g]||!Object.keys(S.picks[g]).length){T.v2.innerHTML=head('التشكيلات تطلع بعد ديدلاين الجولة')+`<div class="wrap pull">${strip([])}</div>`;return}
-  const rows=table(),fd=feed(rows),allDone=fixtures().every(f=>f.dn||f.game?.statusGroup==4);lastRows=rows;lastFeed=fd;
+  if(!S.picks[g]||!Object.keys(S.picks[g]).length){if(!view.watch)T.v2.innerHTML=head('التشكيلات تطلع بعد ديدلاين الجولة')+`<div class="wrap pull">${strip([])}</div>`;return}
+  // the table goes to the other pages too, so they count the running round exactly as this page does
+  const rows=table(),allDone=fixtures().every(f=>f.dn||f.game?.statusGroup==4);
+  T.live?.(rows,{g,demo:!!demo,dead:!games.length&&!OFF,over:allDone});
+  if(view.watch)return view.watch();
+  const fd=feed(rows);lastRows=rows;lastFeed=fd;
   if(seen){fd.forEach(x=>{if(!seen.has(x.key))fresh.add(x.key)})}seen=new Set(fd.map(x=>x.key));
   if(view.e)return team(rows,fd);
   const nets=rows.map(r=>r.gross),hi=Math.max(...nets),lo=Math.min(...nets);
@@ -367,13 +371,17 @@ function duel(rows){
    <p class="nt" style="font-weight:700">عند ${esc(nick(b))} بس</p><div class="pp">${li(only(B,A))}</div>
    <p class="hint">الأساسيين بس، والكابتن محسوب مضاعف. ✓ لعب · ▶ يلعب · ⏳ باقي.</p></div></div></section>`;
 }
-function team(rows,fd){
-  const r=rows.find(x=>x.e==view.e)||rows[0];const e=r.e;
-  // bar under the name, as on the official site: lime while his match is on, blue once it is over, grey with the opponent before it
+// one team's lineup right now. The bar under the name is as on the official site: lime while his match is on,
+// blue once it is over, grey with the opponent before it
+function lineup(r){const e=r.e;
   const card=x=>{const t=pteam(x.id),fs=fixtures().filter(f=>f.h==t||f.a==t),pre=x.st=='pre'||x.st=='none';
     return {id:x.id,badge:bus(e)?(x.m>=2?'×2':''):x.f==1?'C':x.f==2?'V':'',sub:x.in?'in':x.out?'out':'',tag:x.st=='dnp'||x.st=='bench'?ST[x.st][0]:'',bon:x.bon,off:x.st=='dnp',
       bar:pre?(fs.length?T.oppTxt(fs,t):'–'):x.m>0?x.v:x.p,cls:pre?'pre':x.st=='live'||x.st=='bench'?'live':'done'}};
-  const p=T.pitchBox(r.pl.slice(0,11).map(card),r.pl.slice(11).map(card));
+  return T.pitchBox(r.pl.slice(0,11).map(card),r.pl.slice(11).map(card))}
+const KEY='<p class="hint pk"><i class="k live"></i>يلعب الحين <i class="k done"></i>خلصت مباراته <i class="k pre"></i>باقي له، ومكتوب الخصم · ⏳ على دكة فريقه · ✗ ما لعب · ↑↓ تبديل تلقائي متوقع · B بونص رسمي.</p>';
+function team(rows,fd){
+  const r=rows.find(x=>x.e==view.e)||rows[0];const e=r.e;
+  const p=lineup(r);
   const mine=fd.filter(x=>x.ow.some(o=>o.e==e));
   // an unchanged lineup keeps its drawn element, so the shirts do not blink on every refresh
   const keep=p===lastPitch&&pitchEl?.isConnected?pitchEl:null;lastPitch=p;
@@ -381,7 +389,7 @@ function team(rows,fd){
    <h1 style="margin-top:14px">${esc(nick(e))} لايف</h1><p class="sub"><a class="lk" href="#live">← الترتيب اللايف</a> · <span id="ago">آخر تحديث ${ago()}</span></p></div></div>
    <div class="wrap pull"><div class="kp"><div><small>نقاط الجولة</small><b>${r.gross}</b><i>${[qTxt(r)||'رسمي',r.hit?`${ltr(-r.hit)} خصم`:''].filter(Boolean).join(' · ')}</i></div><div><small>المجموع</small><b>${T.num(r.total)}</b><i>المركز ${r.rank}</i></div>
    <div><small>لعبوا / يلعبون / باقي</small><b>${r.c.done} / ${r.c.live} / ${r.c.left}</b><i>من الأساسيين</i></div>${r.def!=null?`<div><small>الدفاع ×2</small><b>${r.def}</b><i>بدون كابتن</i></div>`:`<div><small>الكابتن</small><b>${r.cap.reduce((t,x)=>t+x.v,0)}</b><i>${r.cap.map(x=>esc(pn(x.id))).join(' + ')||'—'}</i></div>`}</div>${r.subs.length||r.burn?`<div class="box" style="margin-top:10px">${r.subs.map(([i,o])=>`<p class="nt" style="margin:0 0 4px">↑ <bdi>${esc(pn(i))}</bdi> بيدخل بدال <bdi>${esc(pn(o))}</bdi> (ما لعب)</p>`).join('')}${r.burn?`<p class="nt" style="margin:0">🔥 انحرق على الدكة ${r.burn} نقطة</p>`:''}</div>`:''}
-   ${p}<p class="hint pk"><i class="k live"></i>يلعب الحين <i class="k done"></i>خلصت مباراته <i class="k pre"></i>باقي له، ومكتوب الخصم · ⏳ على دكة فريقه · ✗ ما لعب · ↑↓ تبديل تلقائي متوقع · B بونص رسمي.</p>
+   ${p}${KEY}
    ${mine.length?`<div class="box fd" style="margin-top:12px">${mine.map(x=>item(x)).join('')}</div>`:''}</div>`;
   if(keep)T.v2.querySelector('.pitch')?.replaceWith(keep);
   pitchEl=T.v2.querySelector('.pitch');
@@ -405,20 +413,22 @@ function demoTick(){if(window.RSL_OFFTEST)offLoad();
 }
 const LIVE_MS=5000; // refresh every 5s while a match is live (15s after an error)
 // real-match test (demo.json mode "real"): one real match polled live, nothing counts
-async function realTick(){
+async function realTick(){const my=gen;
   if(Date.now()>Date.parse(demo.until)){demo=null;games=[];det={};seen=null;g=S.cur||S.gws.at(-1);return poll()}
   try{const ds=await Promise.all(demo.games.map(async id=>{const x=await fetch(`${API}game/?${Q}&gameId=${id}`,{cache:'no-store'});if(!x.ok)throw 0;return (await x.json()).game}));
     games=ds;det={};ds.forEach(d=>{if(d.statusGroup>=3){d.done=d.statusGroup==4;det[d.id]=d}});err=''}
   catch(e){err=/github\.io$/.test(location.hostname)?'ما قدرت أوصل لنتيجة المباراة، أحاول مرة ثانية':'gh'}
+  if(my!==gen)return;
   last=Date.now();render();
   const live=games.some(d=>d.statusGroup==3),soon=games.some(d=>d.statusGroup<3&&Date.parse(d.startTime)-Date.now()<2*3600e3);
   clearTimeout(timer);timer=setTimeout(realTick,live?(err?15000:LIVE_MS):soon?60000:300000);
 }
-async function poll(){
+async function poll(){const my=gen;
   if(demo===null){try{const r=await fetch('demo.json',{cache:'no-cache'});let c=r.ok?await r.json():null;if(c?.mode=='real'&&Date.now()>Date.parse(c.until))c=c.after;demo=c&&c.on?c:false}catch(e){demo=false}
     if(demo&&REAL()){g=demo.gw}
     else if(demo){g=demo.gw;await Promise.all(demo.games.map(async id=>{try{const x=await fetch(`${API}game/?${Q}&gameId=${id}`,{cache:'no-store'});if(x.ok)raw[id]=(await x.json()).game}catch(e){}}));
       if(!Object.keys(raw).length){demo=false;g=S.cur||S.gws.at(-1)}}}
+  if(my!==gen)return;
   if(REAL())return realTick();
   if(demo)return demoTick();
   try{
@@ -427,27 +437,32 @@ async function poll(){
     const dn=new Set(fixtures().filter(f=>f.dn).map(f=>f.h+'-'+f.a)),mine=x=>{const k=tidOf[x.homeCompetitor.id]+'-'+tidOf[x.awayCompetitor.id];return !dn.has(k)&&(S.fx?.[g]||[]).some(f=>f[0]+'-'+f[1]==k)};
     const need=gs.filter(x=>mine(x)&&(x.statusGroup==3||(x.statusGroup==4&&!ds[x.id]?.done)));
     // official points come with the first draw; a slow answer does not hold the scores back, it joins when it lands
-    let snap=null;const offP=offLoad().then(()=>{if(snap&&timer&&snap.OFF!=offRaw){snap.OFF=offRaw;snap.OFX=ofxRaw;pick();render()}});
+    let snap=null;const offP=offLoad().then(()=>{if(snap&&timer&&my===gen&&snap.OFF!=offRaw){snap.OFF=offRaw;snap.OFX=ofxRaw;pick();render()}});
     await Promise.all(need.map(async f=>{try{const x=await fetch(`${API}game/?${Q}&gameId=${f.id}`,{cache:'no-store'});if(x.ok){const d=(await x.json()).game;d.done=d.statusGroup==4;ds[f.id]=d}}catch(e){}}));
     if(!offRaw)await Promise.race([offP,new Promise(r=>setTimeout(r,4000))]);
     buf.push(snap={t:Date.now(),games:gs,det:ds,OFF:offRaw,OFX:ofxRaw});
   }catch(e){err=/github\.io$/.test(location.hostname)?'ما قدرت أوصل لنتايج المباريات، أعرض آخر نقاط رسمية':'gh'}
+  if(my!==gen)return;
   pick();
   last=Date.now();render();
   const live=running(),soon=fixtures().some(f=>!f.dn&&Date.parse(f.ko)-Date.now()<2*3600e3&&Date.parse(f.ko)>Date.now()-3*3600e3);
   clearTimeout(timer);timer=setTimeout(poll,live?(err?15000:LIVE_MS):soon?60000:300000);
 }
 
+function begin(){S=T.S;g=demo?demo.gw:(S.cur||S.gws.at(-1));
+  for(const [k,v] of Object.entries(T365)){const t=Object.entries(S.teams).find(([,x])=>x[1]==v);if(t)tidOf[k]=+t[0]}}
 window.RSLlive={
-  start(e){S=T.S;g=demo?demo.gw:(S.cur||S.gws.at(-1));T.setTab('t6');
-    for(const [k,v] of Object.entries(T365)){const t=Object.entries(S.teams).find(([,x])=>x[1]==v);if(t)tidOf[k]=+t[0]}
-    view.e=e||0;
+  start(e){begin();T.setTab('t6');
+    view.e=e||0;view.watch=null;
     if(last&&Date.now()-last<LIVE_MS){render();clearTimeout(timer);timer=setTimeout(poll,LIVE_MS-(Date.now()-last))}else{T.v2.innerHTML=head('جاري التحميل');poll()}
     clearInterval(clock);clock=setInterval(()=>{const a=document.getElementById('ago');if(a)a.textContent='آخر تحديث '+ago()},1000);
   },
+  // another page follows the running round: fn runs after every recount (the numbers reach it through RSL.live)
+  watch(fn){begin();view.watch=fn;
+    if(last&&Date.now()-last<LIVE_MS){render();clearTimeout(timer);timer=setTimeout(poll,LIVE_MS-(Date.now()-last))}else poll()},
   next(){nextPage()},
-  stop(){clearTimeout(timer);clearInterval(clock);timer=0},
-  est:id=>est(id),
+  stop(){gen++;clearTimeout(timer);clearInterval(clock);timer=0},
+  est:id=>est(id),lineup,qTxt:r=>qTxt(r),key:KEY,
   replay(){seen=new Set();render()}
 };
 T.v2.addEventListener('click',ev=>{const tr=ev.target.closest('.lt tr[data-e]');if(tr)location.hash='#live-'+tr.dataset.e;

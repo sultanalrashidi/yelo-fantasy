@@ -78,6 +78,8 @@ def refresh(S, get=get):
                          f['team_h_score'], f['team_a_score']]
                         for f in sorted(byev.get(g, []), key=lambda f: f['kickoff_time'] or '')] for g in (cur, nxt) if g}
     S['dl'] = {str(g): events[g]['deadline_time'] for g in range(nxt, nxt + 5) if g in events} if nxt else {}
+    # rounds whose kick-off times are not announced yet: their deadline is only a placeholder
+    S['tbc'] = [int(g) for g in S['dl'] if not byev.get(int(g)) or any(f.get('provisional_start_time') or not f['kickoff_time'] for f in byev[int(g)])]
     S['uns'] = [[f['team_h'], f['team_a']] for f in byev.get(None, [])]
     teams = [t['id'] for t in boot['teams']]
     S['ahead'], S['done'] = {}, {}
@@ -93,8 +95,31 @@ def refresh(S, get=get):
     return S
 
 
+SITE = 'https://sultanalrashidi.github.io/yelo-fantasy/#live'
+
+
+def calendar(S):
+    """rsl.ics: a phone-calendar reminder for every coming deadline whose time is confirmed.
+
+    The text is the same on every run unless a deadline moves or a new round gets its times,
+    so a subscribed calendar follows the league without anyone editing the file."""
+    L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//yelo-fantasy//RSL//AR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+         'X-WR-CALNAME:ددلاين فانتزي دوري روشن']
+    for g, t in sorted((int(g), t) for g, t in S.get('dl', {}).items()):
+        if g in S.get('tbc', []):
+            continue
+        L += ['BEGIN:VEVENT', f'UID:rsl-gw{g}@yelo-fantasy', 'DTSTAMP:20260101T000000Z',
+              'DTSTART:' + datetime.strptime(t, '%Y-%m-%dT%H:%M:%SZ').strftime('%Y%m%dT%H%M%SZ'), 'DURATION:PT15M',
+              f'SUMMARY:⏰ ددلاين الجولة {g} · فانتزي', f'DESCRIPTION:عدّل تشكيلتك قبل يقفل الموقع. {SITE}', f'URL:{SITE}']
+        for trig, txt in (('-P1D', 'يوم'), ('-PT3H', '3 ساعات'), ('-PT1H', 'ساعة')):
+            L += ['BEGIN:VALARM', 'ACTION:DISPLAY', f'TRIGGER:{trig}', f'DESCRIPTION:باقي {txt} على ددلاين الجولة {g}', 'END:VALARM']
+        L.append('END:VEVENT')
+    return '\r\n'.join(L + ['END:VCALENDAR', ''])
+
+
 if __name__ == '__main__':
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'squads.json'
     S = refresh(json.loads((ROOT / 'squads.json').read_text()))
     out.write_text(json.dumps(S, ensure_ascii=False, separators=(',', ':')))
+    out.with_name('rsl.ics').write_text(calendar(S), newline='')
     print(f"round {S['cur']}, squads {len(S['picks'].get(str(S['cur']), {}))}, final {S['cur'] in S['final']}, next {S['next']}")

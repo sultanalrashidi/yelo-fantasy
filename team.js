@@ -81,16 +81,26 @@ addEventListener('hashchange',subDraw);subDraw();
 const pn=id=>S.players[id]?.[0]??String(id);
 const pteam=id=>S.players[id]?.[1];
 const ppos=id=>S.players[id]?.[2];
-const pts=(g,id)=>S.pts[g]?.[id]??0;
-const H=(e,g)=>S.hist[e]?.[g];
+// The running round is counted by the live page's own engine (live.js), so every page shows the numbers the live page
+// shows: official points plus its estimates, one minute late. LV is null when no round is running or it has no answer yet.
+let LV=null;
+const lvRow=(e,g)=>LV&&g==LV.g?LV.by[e]:null;
+const pts=(g,id)=>LV&&g==LV.g?LV.p(id):S.pts[g]?.[id]??0;
+const Hraw=(e,g)=>S.hist[e]?.[g];
+// [points, total, transfers, transfer cost, points left on the bench, overall rank, squad value]
+const H=(e,g)=>{const h=Hraw(e,g),r=h&&lvRow(e,g);return r?[r.gross,r.total,h[2],r.hit,r.burn,h[5],h[6]]:h};
+// a round's lineup as [player, multiplier, captain flag]; the running round comes with the substitutions the live page expects
+const lineOf=(g,e)=>{const r=lvRow(e,g);return r?r.pl.map(x=>[x.id,x.m,x.f]):S.picks[g]?.[e]};
+// rounds where the whole squad may change: a player-for-player comparison means nothing there
+const swapAll=(g,e)=>['wildcard','uteam'].includes(S.chip[g]?.[e]);
 const lr=(g,e)=>RG[g]?.managers.find(m=>m.entry==e);
 const order=g=>{const r=RG[g]||RG[latest];return [...r.managers].sort((a,b)=>a.rank-b.rank||(b.pts-b.hit)-(a.pts-a.hit)).map(m=>m.entry)};
-const capOf=(g,e)=>{const p=S.picks[g]?.[e];if(!p)return null;const d=p.filter(x=>x[1]>=2&&(x[2]==1||S.chip[g]?.[e]=='2capt'));if(d.length)return d;const v=p.find(x=>x[2]==2&&x[1]>=2);return v?[v]:[p.find(x=>x[2]==1)]};
+const capOf=(g,e)=>{const p=lineOf(g,e);if(!p)return null;const d=p.filter(x=>x[1]>=2&&(x[2]==1||S.chip[g]?.[e]=='2capt'));if(d.length)return d;const v=p.find(x=>x[2]==2&&x[1]>=2);return v?[v]:[p.find(x=>x[2]==1)]};
 const capPts=(g,e)=>(capOf(g,e)||[]).reduce((s,x)=>s+pts(g,x[0])*Math.max(x[1],1),0);
 const capName=(g,e)=>(capOf(g,e)||[]).map(x=>pn(x[0])).join(' + ');
 // pdbus chip: every defender counts double and nobody is captain
 const isBus=(g,e)=>S.chip[g]?.[e]=='pdbus';
-const busPts=(g,e)=>(S.picks[g]?.[e]||[]).filter(x=>x[1]>=2).reduce((s,x)=>s+pts(g,x[0])*x[1],0);
+const busPts=(g,e)=>(lineOf(g,e)||[]).filter(x=>x[1]>=2).reduce((s,x)=>s+pts(g,x[0])*x[1],0);
 const isFinal=g=>S.final.includes(g);
 const net=(e,g)=>{const h=H(e,g);return h?h[0]-(g>=GROSS?0:h[3]):null};
 
@@ -109,7 +119,7 @@ function netTransfers(){
       if(pairs.length)tr[g][e]=pairs}}
   S.tr=tr;
 }
-const playedXI=(g,e)=>(S.picks[g]?.[e]||[]).filter(([id,m])=>m>0&&!((isFinal(g)||S.done?.[g]?.includes(pteam(id)))&&!(S.mins[g]?.[id]>0))).map(x=>x[0]);
+const playedXI=(g,e)=>lvRow(e,g)?lvRow(e,g).pl.filter(x=>x.m>0&&x.st!='dnp').map(x=>x.id):(S.picks[g]?.[e]||[]).filter(([id,m])=>m>0&&!((isFinal(g)||S.done?.[g]?.includes(pteam(id)))&&!(S.mins[g]?.[id]>0))).map(x=>x[0]);
 async function load(){
   if(S)return true;
   v2.innerHTML='<div class="wrap ld">جاري التحميل…</div>';
@@ -119,8 +129,24 @@ async function load(){
   catch(err){v2.innerHTML='<div class="wrap ld">ما قدرت أحمّل بيانات الفرق. حدّث الصفحة وجرّب مرة ثانية.</div>';return false}
 }
 
-function gwChips(list,cur,href){return `<div class="chips" role="group" aria-label="الجولات">${[...list].reverse().map(g=>`<button type="button" data-h="${href(g)}" aria-pressed="${g==cur}">ج${g}${isFinal(g)?'':' · مبدئي'}</button>`).join('')}</div>`}
-function trRow(g,o,i){const d=pts(g,i)-pts(g,o);return `<div class="tr"><span class="o">${esc(pn(o))} (${pts(g,o)})</span><span class="ar">←</span><span class="i">${esc(pn(i))} (${pts(g,i)})</span><span class="d ${d>0?'u':d<0?'dn':''}">${d>0?'+':''}${d}</span></div>`}
+// While a round runs the pages are drawn again whenever the live numbers move. The page is replaced only if something
+// changed, an unchanged lineup keeps its element (so the shirts do not blink) and a picker in use is left alone.
+let shown='',fresh=true,selAt=0;
+function show(h,field=''){
+  if(h===shown&&!fresh)return;
+  const a=document.activeElement;
+  if(!fresh&&a?.tagName=='SELECT'&&v2.contains(a)&&Date.now()-selAt<20000)return;
+  const sc=fresh?[]:[...v2.querySelectorAll('.chips')].map(x=>x.scrollLeft),old=fresh?null:v2.querySelector('.pitch');
+  v2.innerHTML=h;shown=h;fresh=false;
+  v2.querySelectorAll('.chips').forEach((x,i)=>{if(sc[i])x.scrollLeft=sc[i]});
+  const np=v2.querySelector('.pitch');
+  if(np){if(old&&old._src===field)np.replaceWith(old);else np._src=field}
+}
+v2.addEventListener('focusin',ev=>{if(ev.target.tagName=='SELECT')selAt=Date.now()});
+function gwChips(list,cur,href){return `<div class="chips" role="group" aria-label="الجولات">${[...list].reverse().map(g=>`<button type="button" data-h="${href(g)}" aria-pressed="${g==cur}">ج${g}${isFinal(g)?'':LV&&g==LV.g&&!LV.over?' · لايف':' · مبدئي'}</button>`).join('')}</div>`}
+// plain: a wildcard or open-squad round, where who replaced whom is only a pairing by position, so no gain or loss is shown
+function trRow(g,o,i,plain){const d=pts(g,i)-pts(g,o);return `<div class="tr"><span class="o">${esc(pn(o))} (${pts(g,o)})</span><span class="ar">←</span><span class="i">${esc(pn(i))} (${pts(g,i)})</span>${plain?'':`<span class="d ${d>0?'u':d<0?'dn':''}">${d>0?'+':''}${d}</span>`}</div>`}
+const SWAPNOTE='<p class="nt m">الفريق تغيّر كله بالبطاقة، فالمقارنة لاعب بلاعب ما تنحسب صفقات.</p>';
 
 function moves(g){
   setTab('t2');
@@ -149,10 +175,10 @@ function moves(g){
     return `<div class="box"><div class="mh"><a href="#team-${e}-gw${g}">${esc(nick(e))}</a><span class="rk">${r?'المركز '+r.rank+' · '+mv:''}</span></div>
      <div class="row"><span>${net(e,g)} نقطة</span>${S.chip[g]?.[e]?`<span class="chip">${esc(chipName(S.chip[g][e]))}</span>`:''}${hh?.[3]?`<span class="hit">خصم ${hh[3]}</span>`:''}${hh?.[4]?`<span>الدكة ${hh[4]}</span>`:''}</div>
      <p class="nt">${capTxt}</p>
-     ${S.chip[g]?.[e]=='uteam'?'<p class="nt m">تشكيلة مؤقتة لهالجولة بس، وترجع الجولة الجاية.</p>':''}${trs.length?trs.map(([o,i])=>trRow(g,o,i)).join(''):'<p class="nt m">ما سوّى ولا انتقال.</p>'}
+     ${S.chip[g]?.[e]=='uteam'?'<p class="nt m">تشكيلة مؤقتة لهالجولة بس، وترجع الجولة الجاية.</p>':''}${trs.length?trs.map(([o,i])=>trRow(g,o,i,swapAll(g,e))).join('')+(swapAll(g,e)?SWAPNOTE:''):'<p class="nt m">ما سوّى ولا انتقال.</p>'}
      ${subs.map(([i,o])=>`<p class="nt">من الدكة: ${esc(pn(i))} دخل بدال ${esc(pn(o))} وجاب ${pts(g,i)}</p>`).join('')}</div>`}).join('');
   h+='</div></section>';
-  v2.innerHTML=h;
+  show(h);
 }
 
 function pitch(g,e){
@@ -165,64 +191,74 @@ function pitch(g,e){
   return pitchBox(p.slice(0,11).map(card),p.slice(11).map(card));
 }
 
+// where a team stands in the group right now: the live table while a round runs, else the last confirmed round
+function standing(e){
+  if(LV&&LV.by[e]){const l=Object.values(LV.by),at=n=>l.find(x=>x.rank==n),r=LV.by[e],a=at(1),b=at(2);
+    return {rank:r.rank,total:r.total,lead:a&&{e:a.e,total:a.total},second:b&&{e:b.e,total:b.total}}}
+  const r=lr(latest,e),o=order(latest),a=lr(latest,o[0]),b=lr(latest,o[1]);
+  return r&&{rank:r.rank,total:r.total,lead:a&&{e:a.entry,total:a.total},second:b&&{e:b.entry,total:b.total}}}
 function team(e,g){
   setTab('t3');
   const ents=order(latest).filter(x=>S.hist[x]);
   e=ents.includes(e)?e:ents[0];
   const gl=S.gws.filter(x=>S.picks[x]?.[e]);
   g=gl.includes(g)?g:gl[gl.length-1];
-  const last=gl[gl.length-1],hl=H(e,last),r=lr(latest,e),hg=H(e,g),rg=lr(g,e);
-  const fin=gl.filter(isFinal);
-  // season stats (all rounds played)
+  const last=gl[gl.length-1],hl=H(e,last),hg=H(e,g),rg=lr(g,e),lv=lvRow(e,g),st=standing(e);
+  // a round that has not finished counts in the totals, but never in the average, the best and worst round or the deals
+  const fin=gl.filter(isFinal),done=fin.length?fin:gl,open=!isFinal(last)&&fin.length>0;
   let sum=0,best=null,worst=null,hits=0,bench=0,ntr=0,capT=0,bestCap=null;const contrib={},ledger=[],chips=[];
-  gl.forEach(x=>{const n=net(e,x),hh=H(e,x);sum+=hh[0]-hh[3];hits+=hh[3];bench+=hh[4];ntr+=(S.tr[x]?.[e]||[]).length;
-    if(!best||n>best[1])best=[x,n];if(!worst||n<worst[1])worst=[x,n];
+  gl.forEach(x=>{const n=net(e,x),hh=H(e,x);hits+=hh[3];bench+=hh[4];ntr+=(S.tr[x]?.[e]||[]).length;
+    if(done.includes(x)){sum+=hh[0]-hh[3];if(!best||n>best[1])best=[x,n];if(!worst||n<worst[1])worst=[x,n]}
     const cp=capPts(x,e);capT+=cp;if(!bestCap||cp>bestCap[1])bestCap=[x,cp,capName(x,e)];
-    S.picks[x][e].forEach(([id,m])=>{if(m>0)contrib[id]=(contrib[id]||0)+pts(x,id)*m});
+    lineOf(x,e).forEach(([id,m])=>{if(m>0)contrib[id]=(contrib[id]||0)+pts(x,id)*m});
     (S.tr[x]?.[e]||[]).forEach(([o,i])=>ledger.push([x,o,i,pts(x,i)-pts(x,o)]));
     if(S.chip[x]?.[e])chips.push(`${chipName(S.chip[x][e])} (ج${x})`)});
   const w=R.filter(x=>x.champ==e).length,l=R.filter(x=>x.loser==e).length;
   const top5=Object.entries(contrib).sort((a,b)=>b[1]-a[1]).slice(0,5);
-  const sortedL=[...ledger].sort((a,b)=>b[3]-a[3]);
-  const lead=lr(latest,order(latest)[0]?order(latest)[0]:e),second=lr(latest,order(latest)[1]);
-  const avg=Math.round(sum/gl.length);
+  // a deal is one player bought for another in a finished round, not a whole squad changed by a chip
+  const deals=ledger.filter(x=>done.includes(x[0])&&!swapAll(x[0],e)).sort((a,b)=>b[3]-a[3]);
+  const avg=Math.round(sum/done.length);
   // report
   const rp=[];
-  rp.push(`<strong>${esc(nick(e))}</strong> جمع ${num(hl[1])} نقطة بعد ${gl.length} جولة، بمعدل ${avg} نقطة للجولة، وهو الحين ${r?'بالمركز '+r.rank:''}${r&&r.rank==1&&second?` ومتقدم بفارق ${r.total-second.total} عن ${esc(nick(second.entry))}`:lead&&r?` ويبعد ${lead.total-r.total} نقطة عن المتصدر ${esc(nick(lead.entry))}`:''}.`);
+  const where=st?`وهو الحين بالمركز ${st.rank}${st.rank==1&&st.second?` ومتقدم بفارق ${st.total-st.second.total} عن ${esc(nick(st.second.e))}`:st.rank>1&&st.lead?` ويبعد ${st.lead.total-st.total} نقطة عن المتصدر ${esc(nick(st.lead.e))}`:''}`:'';
+  rp.push([open?`<strong>${esc(nick(e))}</strong> جمع ${num(hl[1])} نقطة للحين والجولة ${last} ما خلصت، ومعدله ${avg} نقطة بالجولة في ${done.length} جولة خلصت`:`<strong>${esc(nick(e))}</strong> جمع ${num(hl[1])} نقطة بعد ${gl.length} جولة، بمعدل ${avg} نقطة للجولة`,where].filter(Boolean).join('، ')+'.');
   rp.push(`أفضل جولة له كانت الجولة ${best[0]} بـ${best[1]} نقطة، وأسوأها الجولة ${worst[0]} بـ${worst[1]}. كسب الجولة ${times(w)}، وطلع مرقعة الجولة ${times(l)}.`);
   if(top5.length)rp.push(`أكثر لاعب خدمه ${esc(pn(top5[0][0]))} بـ${top5[0][1]} نقطة${top5[1]?`، وبعده ${esc(pn(top5[1][0]))} بـ${top5[1][1]}`:''}. الكباتن جابوا له ${capT} نقطة بالموسم، وأفضل كابتن كان ${esc(bestCap[2])} بالجولة ${bestCap[0]} (${bestCap[1]}).`);
-  rp.push(ledger.length?`سوّى ${ntr} انتقال ودفع ${hits?hits+' نقطة خصومات':'ولا نقطة خصومات'}. أنجح صفقة: ${esc(pn(sortedL[0][2]))} بدال ${esc(pn(sortedL[0][1]))} بالجولة ${sortedL[0][0]} (${sortedL[0][3]>0?'+':''}${sortedL[0][3]})، وأسوأها ${esc(pn(sortedL.at(-1)[2]))} بدال ${esc(pn(sortedL.at(-1)[1]))} بالجولة ${sortedL.at(-1)[0]} (${sortedL.at(-1)[3]>0?'+':''}${sortedL.at(-1)[3]}).`:'ما سوّى ولا انتقال طول الموسم.');
+  const deal=x=>`${esc(pn(x[2]))} بدال ${esc(pn(x[1]))} بالجولة ${x[0]} (${sgn(x[3])})`;
+  rp.push(ledger.length?`سوّى ${ntr} انتقال ودفع ${hits?hits+' نقطة خصومات':'ولا نقطة خصومات'}.${deals.length?` أنجح صفقة: ${deal(deals[0])}${deals.length>1?`، وأسوأها ${deal(deals.at(-1))}`:''}.`:''}`:'ما سوّى ولا انتقال طول الموسم.');
   rp.push(`ضيّع ${bench} نقطة على الدكة. ${chips.length?'البطاقات اللي لعبها: '+esc(chips.join('، '))+'.':'ما لعب ولا بطاقة للحين.'}`);
-  if(!isFinal(last))rp.push(`<span style="color:var(--mute)">الأرقام تشمل الجولة ${last}، ونتائجها مبدئية للحين.</span>`);
+  if(!isFinal(last))rp.push(`<span style="color:var(--mute)">${open?`المجموع ونقاط اللاعبين تشمل الجولة ${last} وهي ما خلصت${lvRow(e,last)?'، بنفس أرقام صفحة اللايف':''}. المعدل وأفضل وأسوأ جولة والصفقات من الجولات اللي خلصت بس.`:`الأرقام تشمل الجولة ${last}، ونتائجها مبدئية للحين.`}</span>`);
   const mx=Math.max(...gl.map(x=>net(e,x)),1);
-  const trs=S.tr[g]?.[e]||[],subs=S.subs[g]?.[e]||[];
+  const trs=S.tr[g]?.[e]||[],subs=S.subs[g]?.[e]||[],sw=swapAll(g,e);
+  const hitTxt=hg[3]?(g>=GROSS?`<bdi dir="ltr">-${hg[3]}</bdi> خصم من المجموع`:'بعد خصم '+hg[3]):'';
+  const field=lv?window.RSLlive.lineup(lv):pitch(g,e);
   let h=`<div class="vh"><div class="wrap"><div class="chips" role="group" aria-label="الفرق">${ents.map(x=>`<button type="button" data-h="#team-${x}-gw${g}" aria-pressed="${x==e}">${esc(nick(x))}</button>`).join('')}</div>
-   <h1 style="margin-top:14px">${esc(nick(e))}</h1><p class="sub">${esc(lr(latest,e)?.team||'')} · ${r?'المركز '+r.rank+' بالدوري':''} · <a class="lk" href="#h2h-${e}-${order(latest).find(x=>x!=e)}">قارنه بفريق ثاني</a></p>
+   <h1 style="margin-top:14px">${esc(nick(e))}</h1><p class="sub">${esc(lr(latest,e)?.team||'')} · ${st?'المركز '+st.rank+' بالدوري':''} · <a class="lk" href="#h2h-${e}-${order(latest).find(x=>x!=e)}">قارنه بفريق ثاني</a></p>
    ${gwChips(gl,g,x=>`#team-${e}-gw${x}`)}</div></div>
   <div class="wrap pull"><div class="kp">
-   <div><small>نقاط الجولة ${g}</small><b>${net(e,g)}</b><i>${hg[3]?(g>=GROSS?`<bdi dir="ltr">-${hg[3]}</bdi> خصم من المجموع`:'بعد خصم '+hg[3]):isFinal(g)?'':'مبدئي'}</i></div>
-   <div><small>المجموع بعد الجولة ${g}</small><b>${num(hg[1])}</b><i>${rg?'المركز '+rg.rank+' بالقروب':''}</i></div>
+   <div><small>نقاط الجولة ${g}</small><b>${net(e,g)}</b><i>${lv?[LV.over?'مبدئي':'لايف',window.RSLlive.qTxt(lv),hitTxt].filter(Boolean).join(' · '):hitTxt||(isFinal(g)?'':'مبدئي')}</i></div>
+   <div><small>المجموع بعد الجولة ${g}</small><b>${num(hg[1])}</b><i>${rg?'المركز '+rg.rank+' بالقروب':lv?'المركز '+lv.rank+' بالقروب الحين':''}</i></div>
    <div><small>الترتيب العام</small><b>${hg[5]?num(hg[5]):'—'}</b><i>بين كل اللاعبين</i></div>
    <div><small>قيمة الفريق</small><b>${hg[6]?(hg[6]/10).toFixed(1):'—'}</b><i>مليون</i></div>
   </div>
-  ${pitch(g,e)}${isFinal(g)?'':'<p class="hint pk"><i class="k done"></i>انحسبت نقاطه <i class="k pre"></i>باقي له، ومكتوب الخصم. النقاط اللحظية بصفحة اللايف.</p>'}
+  ${field}${lv?window.RSLlive.key:isFinal(g)?'':'<p class="hint pk"><i class="k done"></i>انحسبت نقاطه <i class="k pre"></i>باقي له، ومكتوب الخصم. النقاط اللحظية بصفحة اللايف.</p>'}
   <div class="box" style="margin-top:12px"><div class="row" style="margin-top:0"><span>${isBus(g,e)?`🛡️ الدفاع ×2: ${busPts(g,e)} · بدون كابتن`:`الكابتن: ${esc(capName(g,e))} (${capPts(g,e)})`}</span>${S.chip[g]?.[e]?`<span class="chip">${esc(chipName(S.chip[g][e]))}</span>`:''}${hg[3]?`<span class="hit">خصم ${hg[3]}</span>`:''}<span>الدكة ${hg[4]}</span></div>
-   ${trs.length?'<p class="nt" style="font-weight:700">انتقالات الجولة</p>'+trs.map(([o,i])=>trRow(g,o,i)).join(''):'<p class="nt m">ما سوّى انتقالات بهالجولة.</p>'}
-   ${subs.map(([i,o])=>`<p class="nt">من الدكة: ${esc(pn(i))} دخل بدال ${esc(pn(o))} وجاب ${pts(g,i)}</p>`).join('')}
+   ${trs.length?'<p class="nt" style="font-weight:700">انتقالات الجولة</p>'+trs.map(([o,i])=>trRow(g,o,i,sw)).join('')+(sw?SWAPNOTE:''):'<p class="nt m">ما سوّى انتقالات بهالجولة.</p>'}
+   ${subs.map(([i,o])=>`<p class="nt">من الدكة: ${esc(pn(i))} دخل بدال ${esc(pn(o))} وجاب ${pts(g,i)}</p>`).join('')}${lv?lv.subs.map(([i,o])=>`<p class="nt">↑ <bdi>${esc(pn(i))}</bdi> بيدخل بدال <bdi>${esc(pn(o))}</bdi> (ما لعب)</p>`).join(''):''}
    ${RG[g]?.cards?.[e]?`<p class="nt" style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px">${esc(RG[g].cards[e])}</p>`:''}</div></div>
   <section><div class="wrap"><h2>التقرير</h2><div class="box rep">${rp.map(x=>`<p>${x}</p>`).join('')}</div></div></section>
   <section><div class="wrap"><h2>إحصائيات الموسم</h2><div class="st2">
-   <div><small>المعدل بالجولة</small><b>${avg}</b><p>نقطة صافية</p></div>
+   <div><small>المعدل بالجولة</small><b>${avg}</b><p>نقطة صافية${open?' · بدون ج'+last:''}</p></div>
    <div><small>أفضل جولة</small><b>${best[1]}</b><p>الجولة ${best[0]}</p></div>
    <div><small>بطل / مرقعة</small><b>${w} / ${l}</b><p>عدد الجولات</p></div>
    <div><small>نقاط الكباتن</small><b>${capT}</b><p>أفضلها ${esc(bestCap[2])} (${bestCap[1]})</p></div>
    <div><small>الخصومات</small><b>${hits}</b><p>${ntr} انتقال بالموسم</p></div>
    <div><small>نقاط الدكة</small><b>${bench}</b><p>ضاعت على الدكة</p></div>
   </div></div></section>
-  <section><div class="wrap"><h2>نقاط كل جولة</h2><div class="box bars">${gl.map(x=>{const n=net(e,x);return `<div class="bar"><span>ج${x}</span><i class="${RG[x]?.champ==e?'w':RG[x]?.loser==e?'l':''}" style="width:${Math.max(4,Math.round(n/mx*100))}%"></i><b>${n}</b></div>`}).join('')}<p class="hint">الأخضر: بطل الجولة · الأحمر: مرقعة الجولة</p></div></div></section>
+  <section><div class="wrap"><h2>نقاط كل جولة</h2><div class="box bars">${gl.map(x=>{const n=net(e,x);return `<div class="bar"><span>ج${x}</span><i class="${RG[x]?.champ==e?'w':RG[x]?.loser==e?'l':''}${isFinal(x)?'':' now'}" style="width:${Math.max(4,Math.round(n/mx*100))}%"></i><b>${n}</b></div>`}).join('')}<p class="hint">الأخضر: بطل الجولة · الأحمر: مرقعة الجولة${isFinal(last)?'':' · المخطط: جولة ما خلصت'}</p></div></div></section>
   <section><div class="wrap"><h2>أكثر اللاعبين نقاطاً له</h2><div class="box top5">${top5.map(([id,v])=>`<div><span>${esc(pn(id))}</span><b>${v}</b></div>`).join('')}</div></div></section>
-  <section><div class="wrap"><h2>سجل الانتقالات</h2><div class="box">${ledger.length?[...new Set(ledger.map(x=>x[0]))].map(x=>`<p class="nt" style="font-weight:700">الجولة ${x}${H(e,x)[3]?' · خصم '+H(e,x)[3]:''}</p>`+ledger.filter(y=>y[0]==x).map(y=>trRow(x,y[1],y[2])).join('')).join(''):'<p class="nt m">ما سوّى ولا انتقال.</p>'}</div></div></section>`;
-  v2.innerHTML=h;
+  <section><div class="wrap"><h2>سجل الانتقالات</h2><div class="box">${ledger.length?[...new Set(ledger.map(x=>x[0]))].map(x=>`<p class="nt" style="font-weight:700">الجولة ${x}${swapAll(x,e)?' · '+esc(chipName(S.chip[x][e])):''}${H(e,x)[3]?' · خصم '+H(e,x)[3]:''}</p>`+ledger.filter(y=>y[0]==x).map(y=>trRow(x,y[1],y[2],swapAll(x,e))).join('')).join('')+(ledger.some(x=>swapAll(x[0],e))?'<p class="hint">بجولات الوايلد كارد والتشكيلة المفتوحة يتغير الفريق كله، فما تنحسب صفقة بصفقة.</p>':''):'<p class="nt m">ما سوّى ولا انتقال.</p>'}</div></div></section>`;
+  show(h,field);
 }
 
 const ents0=()=>order(latest).filter(x=>S.hist[x]);
@@ -252,7 +288,7 @@ function stats(){
     ents.forEach(e=>{const h=H(e,g);if(!h||!S.picks[g]?.[e])return;const n=net(e,g),c=S.chip[g]?.[e];
       put('top',n,e,g,'');put('low',n,e,g,'',1);
       const cp=capPts(g,e);put('bcap',cp,e,g,capName(g,e));put('wcap',cp,e,g,capName(g,e),1);
-      (S.tr[g]?.[e]||[]).forEach(([o,i])=>{const d=pts(g,i)-pts(g,o);const t=`${pn(i)} بدال ${pn(o)}`;put('bdeal',d,e,g,t);put('wdeal',d,e,g,t,1)});
+      if(!swapAll(g,e))(S.tr[g]?.[e]||[]).forEach(([o,i])=>{const d=pts(g,i)-pts(g,o);const t=`${pn(i)} بدال ${pn(o)}`;put('bdeal',d,e,g,t);put('wdeal',d,e,g,t,1)});
       if(c){put('bchip',n,e,g,chipName(c));put('wchip',n,e,g,chipName(c),1)}
       put('bench',h[4],e,g,'');put('hit',h[3],e,g,'');
       const m=r?.managers.find(x=>x.entry==e);if(m&&!m.new&&m.last_rank){put('jump',m.last_rank-m.rank,e,g,`من ${m.last_rank} إلى ${m.rank}`);put('drop',m.last_rank-m.rank,e,g,`من ${m.last_rank} إلى ${m.rank}`,1)}
@@ -289,12 +325,12 @@ function stats(){
    <p class="hint">النقاط من الجولات النهائية، والكابتن محسوب مضاعف.</p>
   </div></section>
   <section><div class="wrap"><p class="hint">الأرقام من الجولات النهائية بس (حتى الجولة ${fg.at(-1)}). البطاقات تشمل الجولة ${L}.</p></div></section>`;
-  v2.innerHTML=h;
+  show(h);
 }
 
 function chipUses(e){
   const out=[];
-  S.gws.forEach(g=>{const c=S.chip[g]?.[e];if(!c||!S.picks[g]?.[e])return;const pk=S.picks[g][e];let ben=0,txt='';
+  S.gws.forEach(g=>{const c=S.chip[g]?.[e];if(!c||!S.picks[g]?.[e])return;const pk=lineOf(g,e);let ben=0,txt='';
     if(c=='wildcard'||c=='uteam'){let p=g-1;while(p>=1&&S.chip[p]?.[e]=='uteam')p--;const old=new Set((S.picks[p]?.[e]||[]).map(x=>x[0]));
       const nw=pk.filter(([id,m])=>m>0&&!old.has(id));ben=nw.reduce((t,[id,m])=>t+pts(g,id)*m,0);
       txt=nw.length?`${nw.length} لاعبين جدد لعبوا وجابوا ${ben}`:'ولا لاعب جديد لعب'}
@@ -309,18 +345,20 @@ function h2h(a,b){
   const ents=ents0(),ord=order(latest).filter(x=>ents.includes(x));
   a=ents.includes(a)?a:ord[0];b=ents.includes(b)&&b!=a?b:ord.find(x=>x!=a);
   const gl=S.gws.filter(g=>S.picks[g]?.[a]&&S.picks[g]?.[b]);const last=gl.at(-1);
+  // a round that has not finished counts in the totals, but not in rounds won, the average or the best round
+  const fin=gl.filter(isFinal),done=fin.length?fin:gl;
   const sel=(id,v,o)=>`<label class="vs"><span>${id=='sa'?'الفريق الأول':'الفريق الثاني'}</span><select id="${id}">${ents.map(x=>`<option value="${x}"${x==v?' selected':''}${x==o?' disabled':''}>${esc(nick(x))}</option>`).join('')}</select></label>`;
   let wa=0,wb=0,dw=0;const sa={best:null,cap:0,hit:0,bench:0,tr:0,sum:0},sb={best:null,cap:0,hit:0,bench:0,tr:0,sum:0};
   const ca={},cb={};
-  gl.forEach(g=>{const na=net(a,g),nb=net(b,g);na>nb?wa++:nb>na?wb++:dw++;
-    [[a,sa,ca],[b,sb,cb]].forEach(([e,s,c])=>{const h=H(e,g),n=net(e,g);s.sum+=h[0]-h[3];if(!s.best||n>s.best[1])s.best=[g,n];s.cap+=capPts(g,e);s.hit+=h[3];s.bench+=h[4];s.tr+=(S.tr[g]?.[e]||[]).length;
-      S.picks[g][e].forEach(([id,m])=>{if(m>0)c[id]=(c[id]||0)+pts(g,id)*m})})});
+  gl.forEach(g=>{const na=net(a,g),nb=net(b,g),ok=done.includes(g);if(ok)na>nb?wa++:nb>na?wb++:dw++;
+    [[a,sa,ca],[b,sb,cb]].forEach(([e,s,c])=>{const h=H(e,g),n=net(e,g);if(ok){s.sum+=h[0]-h[3];if(!s.best||n>s.best[1])s.best=[g,n]}s.cap+=capPts(g,e);s.hit+=h[3];s.bench+=h[4];s.tr+=(S.tr[g]?.[e]||[]).length;
+      lineOf(g,e).forEach(([id,m])=>{if(m>0)c[id]=(c[id]||0)+pts(g,id)*m})})});
   const ta=H(a,last)[1],tb=H(b,last)[1],gap=ta-tb;
   const diff=[...new Set([...Object.keys(ca),...Object.keys(cb)])].map(id=>[id,(ca[id]||0)-(cb[id]||0)]);
   const fa=diff.filter(x=>x[1]>0).sort((x,y)=>y[1]-x[1]).slice(0,4),fb=diff.filter(x=>x[1]<0).sort((x,y)=>x[1]-y[1]).slice(0,4);
   const wc=e=>R.filter(x=>x.champ==e).length,lc=e=>R.filter(x=>x.loser==e).length;
   const cl=e=>chipState(e).filter(c=>!c.used&&S.gws.at(-1)<=c.w[2]).length;
-  const rows=[['المجموع',num(ta),num(tb),ta-tb],['المعدل بالجولة',Math.round(sa.sum/gl.length),Math.round(sb.sum/gl.length),sa.sum-sb.sum],['أفضل جولة',`${sa.best[1]} (ج${sa.best[0]})`,`${sb.best[1]} (ج${sb.best[0]})`,sa.best[1]-sb.best[1]],
+  const rows=[['المجموع',num(ta),num(tb),ta-tb],['المعدل بالجولة',Math.round(sa.sum/done.length),Math.round(sb.sum/done.length),sa.sum-sb.sum],['أفضل جولة',`${sa.best[1]} (ج${sa.best[0]})`,`${sb.best[1]} (ج${sb.best[0]})`,sa.best[1]-sb.best[1]],
     ['نقاط الكباتن',sa.cap,sb.cap,sa.cap-sb.cap],['بطل الجولة',times(wc(a)),times(wc(b)),wc(a)-wc(b)],['مرقعة الجولة',times(lc(a)),times(lc(b)),lc(b)-lc(a)],
     ['الخصومات',sa.hit,sb.hit,sb.hit-sa.hit],['نقاط الدكة',sa.bench,sb.bench,sb.bench-sa.bench],['الانتقالات',sa.tr,sb.tr,0],['بطاقات متبقية',cl(a),cl(b),0]];
   const pa=new Set(playedXI(last,a)),pb=new Set(playedXI(last,b));
@@ -334,9 +372,9 @@ function h2h(a,b){
    <div><small>${esc(nick(a))}</small><b>${num(ta)}</b><i>المجموع</i></div>
    <div><small>${esc(nick(b))}</small><b>${num(tb)}</b><i>المجموع</i></div>
    <div><small>الفارق</small><b>${Math.abs(gap)}</b><i>${gap?'لصالح '+esc(nick(lead)):'تعادل'}</i></div>
-   <div><small>الجولات</small><b>${wa==wb?wa+' لكل واحد':Math.max(wa,wb)+' من '+gl.length}</b><i>${wa==wb?'متعادلين':'غلب فيها '+esc(nick(wa>wb?a:b))}</i></div>
+   <div><small>الجولات</small><b>${wa==wb?wa+' لكل واحد':Math.max(wa,wb)+' من '+done.length}</b><i>${wa==wb?'متعادلين':'غلب فيها '+esc(nick(wa>wb?a:b))}</i></div>
   </div>
-  <div class="box" style="margin-top:12px"><p class="nt" style="margin:0">${line} ${esc(nick(a))} جاب نقاط أكثر في ${times(wa)} من ${gl.length} جولة، و${esc(nick(b))} في ${times(wb)}.${isFinal(last)?'':` <span class="m">(الجولة ${last} مبدئية)</span>`}</p></div></div>
+  <div class="box" style="margin-top:12px"><p class="nt" style="margin:0">${line} ${esc(nick(a))} جاب نقاط أكثر في ${times(wa)} من ${done.length} جولة، و${esc(nick(b))} في ${times(wb)}.${isFinal(last)?'':` <span class="m">(المجموع يشمل الجولة ${last} وهي ما خلصت، وما تنحسب بعدد الجولات ولا بالمعدل)</span>`}</p></div></div>
   <section><div class="wrap"><h2>وجهاً لوجه</h2><div class="box"><table class="cmp"><thead><tr><th></th><th>${lnk(a)}</th><th>${lnk(b)}</th></tr></thead><tbody>${rows.map(([t,x,y,d])=>`<tr><th>${t}</th><td class="${d>0?'win':''}">${x}</td><td class="${d<0?'win':''}">${y}</td></tr>`).join('')}</tbody></table></div></div></section>
   <section><div class="wrap"><h2>البطاقات</h2><div class="box"><table class="cmp chp"><thead><tr><th></th><th>${lnk(a)}</th><th>${lnk(b)}</th></tr></thead><tbody>${(()=>{const ua=chipUses(a),ub=chipUses(b);const names=[...new Set([...(S.chipset||[]).map(c=>c[0]),...ua.map(x=>x.c),...ub.map(x=>x.c)])];
    const cell=(l,n)=>{const u=l.filter(x=>x.c==n);return u.length?u.map(x=>`<div class="cu"><b>ج${x.g} · ${x.n} نقطة</b><span>${x.txt}</span>${x.champ?'<em class="w">بطل الجولة</em>':x.loser?'<em class="l">مرقعة الجولة</em>':''}</div>`).join(''):'<span class="m">ما استخدمها</span>'};
@@ -350,22 +388,40 @@ function h2h(a,b){
   <section><div class="wrap"><h2>الأساسيين بالجولة ${last}</h2><div class="box"><p class="hint" style="margin-top:0">${isFinal(last)?'اللاعبين اللي لعبوا أساسيين بس، بدون الدكة واللي ما لعبوا.':'اللاعبين الأساسيين اللي لعبوا أو باقي لهم مباراة، بدون الدكة واللي ما لعبوا.'}</p><p class="nt" style="margin-top:0;font-weight:700">مشتركين (${com.length})</p><div class="pp">${pl(com)}</div>
    <p class="nt" style="font-weight:700">عند ${esc(nick(a))} بس</p><div class="pp">${pl(oa)}</div>
    <p class="nt" style="font-weight:700">عند ${esc(nick(b))} بس</p><div class="pp">${pl(ob)}</div></div></div></section>`;
-  v2.innerHTML=h;
+  show(h);
   const go=()=>{location.hash=`#h2h-${v2.querySelector('#sa').value}-${v2.querySelector('#sb').value}`};
   v2.querySelector('#sa').onchange=go;v2.querySelector('#sb').onchange=go;
 }
 
 // shared with live.js
-window.RSL={load,get S(){return S},D,R,RG,v2,setTab,pitchBox,oppTxt,esc,nick,pn,pteam,ppos,kit,order,isFinal,H,lnk,times,num,chipName};
+window.RSL={load,get S(){return S},D,R,RG,v2,setTab,pitchBox,oppTxt,esc,nick,pn,pteam,ppos,kit,order,isFinal,H:Hraw,lnk,times,num,chipName,
+  // live.js calls this with its table every time it counts the running round. A replay of an old round is not the
+  // running round, and a count made with no match data and no official points (dead) is only the stored numbers again.
+  // over: every match of the round has been played and the round only waits for the fantasy site to confirm it
+  live(rows,{g,demo,dead,over}){const c=new Map();
+    if(demo||g!==S.cur||isFinal(g)){LV=null;return}
+    if(!dead)LV={g,over,by:Object.fromEntries(rows.map(r=>[r.e,r])),p:id=>{let v=c.get(id);if(v==null)c.set(id,v=window.RSLlive.est(id).p);return v}}}};
 
 let busy=0;
+const running=()=>!!(window.RSLlive&&S.cur&&!isFinal(S.cur)&&Object.keys(S.picks[S.cur]||{}).length);
 async function route(){
-  const h=location.hash;let m;
+  const h=location.hash,t=++busy;let m;
   window.RSLlive?.stop();
   if((m=h.match(/^#moves(?:-gw(\d+))?$/))||(m=h.match(/^#team(?:-(\d+))?(?:-gw(\d+))?$/))||(m=h.match(/^#h2h(?:-(\d+))?(?:-(\d+))?$/))||(m=h.match(/^#stats$/))||(m=h.match(/^#live(?:-(\d+))?(?:-(\d+))?$/))||(m=h.match(/^#next$/))){
     document.body.classList.add('v2');
-    const t=++busy;if(!(await load())||t!==busy)return;
-    if(h.startsWith('#moves'))moves(+m[1]);else if(h.startsWith('#h2h'))h2h(+m[1],+m[2]);else if(h=='#stats')stats();else if(h=='#next')window.RSLlive?.next();else if(h.startsWith('#live'))window.RSLlive?.start(+m[1]||0,+m[2]||0);else team(+m[1],+m[2]);
+    if(!(await load())||t!==busy)return;
+    if(h=='#next')window.RSLlive?.next();
+    else if(h.startsWith('#live'))window.RSLlive?.start(+m[1]||0,+m[2]||0);
+    else{
+      const go=()=>{if(h.startsWith('#moves'))moves(+m[1]);else if(h.startsWith('#h2h'))h2h(+m[1],+m[2]);else if(h=='#stats')stats();else team(+m[1],+m[2])};
+      // a running round: wait a moment for the live numbers, then keep the page in step with them
+      if(running()){let ready,drawn=false;const first=new Promise(r=>ready=r);
+        window.RSLlive.watch(()=>{if(t!==busy)return;if(drawn)go();else ready()});
+        if(!LV)await Promise.race([first,new Promise(r=>setTimeout(r,2500))]);
+        if(t!==busy)return;
+        drawn=true}
+      fresh=true;go();
+    }
     scrollTo(0,0);
   }else{document.body.classList.remove('v2');setTab('t1')}
 }
