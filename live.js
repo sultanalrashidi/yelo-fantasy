@@ -24,12 +24,13 @@ async function offLoad(){if(demo&&!window.RSL_OFFTEST||Date.now()-offAt<45000)re
 // none yet: until then it draws the first snapshot without the last 2 minutes of play.
 const DELAY=60000;
 let offRaw=null,ofxRaw=null,buf=[];
+// 365Scores books an own goal to the team that gains it, so competitorId is always the side whose score goes up
 const isOwn=x=>/own/i.test((x.eventType?.subTypeName||'')+(x.eventType?.name||''));
 function trim(s){
   const det={...s.det};let OFF=s.OFF;
   const games=s.games.map(gm=>{const d=det[gm.id];if(gm.statusGroup!=3||!d||d.statusGroup!=3)return gm;
     const cut=(d.gameTime||0)-2,late=(d.events||[]).filter(x=>x.gameTime>=cut),goals=late.filter(isGoal);
-    const side=c=>({...c,score:Math.max(0,(c.score||0)-goals.filter(x=>isOwn(x)?x.competitorId!=c.id:x.competitorId==c.id).length)});
+    const side=c=>({...c,score:Math.max(0,(c.score||0)-goals.filter(x=>x.competitorId==c.id).length)});
     const shown=String(d.gameTimeDisplay||'').replace(/^(\d+)'$/,(_,m)=>Math.max(1,m-2)+"'");
     const t={...d,events:(d.events||[]).filter(x=>x.gameTime<cut),gameTimeDisplay:shown,homeCompetitor:side(d.homeCompetitor),awayCompetitor:side(d.awayCompetitor)};
     det[gm.id]=t;
@@ -184,11 +185,10 @@ function feed(rows){
     const uq=(own[id]||[]).length==1&&ow[0].m>0&&pts>0?ow[0]:null;
     out.push({key,k,id,min:ev.gameTimeDisplay||Math.round(ev.gameTime)+"'",t:(gm._t0??Date.parse(gm.startTime))+(ev.gameTime+(ev.addedTime||0)/100+(ev.gameTime>45?15:0))*60000/(demo&&demo.speed||1),gm,ow,pts,uq,jab:jab.slice(0,2)})}}
   // 🧤 clean sheet gone: the first goal a team concedes costs its GK/DEF/MID owners their clean-sheet points
-  const isOg=x=>/own/i.test((x.eventType?.subTypeName||'')+(x.eventType?.name||''));
   for(const f of fixtures()){const d=f.game&&det[f.game.id];if(!d)continue;
     const goals=(d.events||[]).filter(x=>isGoal(x)).sort((a,b)=>a.gameTime-b.gameTime);
     for(const side of [d.homeCompetitor,d.awayCompetitor]){const tid=tidOf[side.id];if(!tid)continue;
-      const g1=goals.find(x=>isOg(x)?x.competitorId==side.id:x.competitorId!=side.id);if(!g1)continue;
+      const g1=goals.find(x=>x.competitorId!=side.id);if(!g1)continue;
       const lost={};
       rows.forEach(r=>r.pl.forEach(x=>{if(x.m<=0||pteam(x.id)!=tid||!SC.cs[ppos(x.id)])return;
         const mb=member(x.id,f.game,d);if(!mb)return;const lm=lineupOf(d,mb.competitorId,mb.id);
@@ -196,7 +196,7 @@ function feed(rows){
         const on=(lm?.status==1&&!(out&&out.gameTime<g1.gameTime))||(inn&&inn.gameTime<=g1.gameTime&&!(out&&out.gameTime<g1.gameTime));if(!on)return;
         const L=lost[r.e]=lost[r.e]||{e:r.e,m:1,d:0,names:[]};L.d-=SC.cs[ppos(x.id)]*x.m;L.names.push(pn(x.id))}));
       const ow=Object.values(lost);if(!ow.length)continue;
-      const scorer=isOg(g1)?null:(()=>{for(const [id,list] of Object.entries(own)){const mb=member(+id,f.game,d);if(mb&&mb.id==g1.playerId)return {id:+id,list}}return null})();
+      const scorer=isOwn(g1)?null:(()=>{for(const [id,list] of Object.entries(own)){const mb=member(+id,f.game,d);if(mb&&mb.id==g1.playerId)return {id:+id,list}}return null})();
       const jab=[];const by=scorer?.list.filter(o=>o.m>0).map(o=>o.e)||[];
       ow.sort((p,q)=>p.d-q.d);const big=ow[0],hit=by.filter(e=>e!=big.e);
       jab.push(hit.length?`لاعب ${hit.slice(0,2).map(nick).join(' و')}${hit.length>2?' وغيرهم':''} سجل وطيّر الكلين شيت عن ${nick(big.e)} (${big.d}) 😂`:`أكبر متضرر ${nick(big.e)} (${big.d})`);
@@ -387,7 +387,7 @@ function demoTick(){if(window.RSL_OFFTEST)offLoad();
     // m: simulated minutes since kick-off; 45-60 is half time
     const dm=m<=0?0:m<45?m:m<60?45:Math.min(90,m-15),st=m<=0?2:m<105?3:4,frac=dm/90;
     const evs=(r.events||[]).filter(x=>x.gameTime<=dm||st==4);
-    const og=x=>/own/i.test((x.eventType?.subTypeName||'')+x.eventType?.name),sc=c=>evs.filter(x=>isGoal(x)&&(og(x)?x.competitorId!=c.id:x.competitorId==c.id)).length;
+    const sc=c=>evs.filter(x=>isGoal(x)&&x.competitorId==c.id).length;
     const comp=c=>({...c,score:st==2?-1:st==4?c.score:Math.min(c.score,sc(c)),lineups:c.lineups&&{...c.lineups,members:(c.lineups.members||[]).map(mb=>{const mins=parseFloat(String(mb.stats?.find(x=>/^Minutes$/i.test(x.name))?.value||0));
       const nm=st==4?mins:mb.status==1?Math.min(mins,dm):Math.max(0,Math.min(mins,dm-(90-mins)));
       return {...mb,stats:(mb.stats||[]).map(x=>/^Minutes$/i.test(x.name)?{...x,value:nm+"'"}:/^\d+(\.\d+)?$|^\d+\//.test(String(x.value))&&st!=4?{...x,value:String(Math.floor(parseFloat(String(x.value))*frac))}:x)}})}});
