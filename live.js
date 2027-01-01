@@ -191,9 +191,13 @@ const badge=t=>{const k=T.kit(t);return `<span class="sh xs" style="background:$
 const when=iso=>new Date(iso).toLocaleString('ar-SA-u-nu-latn',{weekday:'long',hour:'numeric',minute:'2-digit',timeZone:'Asia/Riyadh'});
 const ST={done:['✓','لعب'],dnp:['✗','ما لعب'],live:['▶','يلعب'],pre:['⏳','باقي'],bench:['⏳','دكة'],none:['–','ما عنده مباراة']};
 
+// matches row: running first, then the coming ones (today's are the nearest), finished ones last with the newest first
+const mxGroup=f=>f.game?.statusGroup==3?0:f.dn||f.game?.statusGroup==4||offFin(f)?2:1;
+const offFin=f=>{const x=!demo&&OFX?.find(x=>x.team_h==f.h&&x.team_a==f.a);return !!(x&&(x.finished||x.finished_provisional))};
+const mxOrder=(a,b)=>{const p=mxGroup(a),q=mxGroup(b);return p-q||(p==2?b.ko.localeCompare(a.ko):a.ko.localeCompare(b.ko))};
 function strip(rows){
   const owned={};rows.forEach(r=>r.pl.forEach(x=>{if(x.m>0)owned[pteam(x.id)]=(owned[pteam(x.id)]||new Set()).add(x.id)}));
-  return `<div class="mx">${fixtures().sort((a,b)=>a.ko.localeCompare(b.ko)).map(f=>{const gm=f.game,lv=gm?.statusGroup==3,dn=f.dn||gm?.statusGroup==4;
+  return `<div class="mx">${fixtures().sort(mxOrder).map(f=>{const gm=f.game,lv=gm?.statusGroup==3,dn=f.dn||gm?.statusGroup==4;
     const sc=gm&&gm.statusGroup>=3?`${gm.homeCompetitor.score} - ${gm.awayCompetitor.score}`:f.dn&&f.hs!=null?`${f.hs} - ${f.as}`:'–';const n=(owned[f.h]?.size||0)+(owned[f.a]?.size||0);
     const k=f.h+'-'+f.a;
     return `<div class="mc${lv?' on':''}${view.mx==k?' sel':''}" data-k="${k}" role="button" tabindex="0" aria-expanded="${view.mx==k}"><div class="mt">${badge(f.h)}<b>${sc}</b>${badge(f.a)}</div><div class="ms">${lv?`<i class="pulse"></i><bdi dir="ltr">${esc(gm.gameTimeDisplay||'')}</bdi>`:dn?'انتهت':demo&&gm&&!REAL()?`تبدأ بعد ${gm._in} د`:esc(when(f.ko))}</div>${scorers(gm)}${n?`<div class="mo">${n} من لاعبيكم</div>`:''}</div>`}).join('')}</div>`;
