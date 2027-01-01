@@ -95,7 +95,8 @@ const lineOf=(g,e)=>{const r=lvRow(e,g);return r?r.pl.map(x=>[x.id,x.m,x.f]):S.p
 const swapAll=(g,e)=>['wildcard','uteam'].includes(S.chip[g]?.[e]);
 const lr=(g,e)=>RG[g]?.managers.find(m=>m.entry==e);
 const order=g=>{const r=RG[g]||RG[latest];return [...r.managers].sort((a,b)=>a.rank-b.rank||(b.pts-b.hit)-(a.pts-a.hit)).map(m=>m.entry)};
-const capOf=(g,e)=>{const p=lineOf(g,e);if(!p)return null;const d=p.filter(x=>x[1]>=2&&(x[2]==1||S.chip[g]?.[e]=='2capt'));if(d.length)return d;const v=p.find(x=>x[2]==2&&x[1]>=2);return v?[v]:[p.find(x=>x[2]==1)]};
+// the captain(s) whose points count double. A round played with the defenders chip (pdbus) has none.
+const capOf=(g,e)=>{const p=lineOf(g,e);if(!p)return null;if(S.chip[g]?.[e]=='pdbus')return [];const d=p.filter(x=>x[1]>=2&&(x[2]==1||S.chip[g]?.[e]=='2capt'));if(d.length)return d;const v=p.find(x=>x[2]==2&&x[1]>=2);return v?[v]:[p.find(x=>x[2]==1)]};
 const capPts=(g,e)=>(capOf(g,e)||[]).reduce((s,x)=>s+pts(g,x[0])*Math.max(x[1],1),0);
 const capName=(g,e)=>(capOf(g,e)||[]).map(x=>pn(x[0])).join(' + ');
 // pdbus chip: every defender counts double and nobody is captain
@@ -209,7 +210,7 @@ function team(e,g){
   let sum=0,best=null,worst=null,hits=0,bench=0,ntr=0,capT=0,bestCap=null;const contrib={},ledger=[],chips=[];
   gl.forEach(x=>{const n=net(e,x),hh=H(e,x);hits+=hh[3];bench+=hh[4];ntr+=(S.tr[x]?.[e]||[]).length;
     if(done.includes(x)){sum+=hh[0]-hh[3];if(!best||n>best[1])best=[x,n];if(!worst||n<worst[1])worst=[x,n]}
-    const cp=capPts(x,e);capT+=cp;if(!bestCap||cp>bestCap[1])bestCap=[x,cp,capName(x,e)];
+    if(!isBus(x,e)){const cp=capPts(x,e);capT+=cp;if(!bestCap||cp>bestCap[1])bestCap=[x,cp,capName(x,e)]}
     lineOf(x,e).forEach(([id,m])=>{if(m>0)contrib[id]=(contrib[id]||0)+pts(x,id)*m});
     (S.tr[x]?.[e]||[]).forEach(([o,i])=>ledger.push([x,o,i,pts(x,i)-pts(x,o)]));
     if(S.chip[x]?.[e])chips.push(`${chipName(S.chip[x][e])} (ج${x})`)});
@@ -223,7 +224,7 @@ function team(e,g){
   const where=st?`وهو الحين بالمركز ${st.rank}${st.rank==1&&st.second?` ومتقدم بفارق ${st.total-st.second.total} عن ${esc(nick(st.second.e))}`:st.rank>1&&st.lead?` ويبعد ${st.lead.total-st.total} نقطة عن المتصدر ${esc(nick(st.lead.e))}`:''}`:'';
   rp.push([open?`<strong>${esc(nick(e))}</strong> جمع ${num(hl[1])} نقطة للحين والجولة ${last} ما خلصت، ومعدله ${avg} نقطة بالجولة في ${done.length} جولة خلصت`:`<strong>${esc(nick(e))}</strong> جمع ${num(hl[1])} نقطة بعد ${gl.length} جولة، بمعدل ${avg} نقطة للجولة`,where].filter(Boolean).join('، ')+'.');
   rp.push(`أفضل جولة له كانت الجولة ${best[0]} بـ${best[1]} نقطة، وأسوأها الجولة ${worst[0]} بـ${worst[1]}. كسب الجولة ${times(w)}، وطلع مرقعة الجولة ${times(l)}.`);
-  if(top5.length)rp.push(`أكثر لاعب خدمه ${esc(pn(top5[0][0]))} بـ${top5[0][1]} نقطة${top5[1]?`، وبعده ${esc(pn(top5[1][0]))} بـ${top5[1][1]}`:''}. الكباتن جابوا له ${capT} نقطة بالموسم، وأفضل كابتن كان ${esc(bestCap[2])} بالجولة ${bestCap[0]} (${bestCap[1]}).`);
+  if(top5.length)rp.push(`أكثر لاعب خدمه ${esc(pn(top5[0][0]))} بـ${top5[0][1]} نقطة${top5[1]?`، وبعده ${esc(pn(top5[1][0]))} بـ${top5[1][1]}`:''}. الكباتن جابوا له ${capT} نقطة بالموسم${bestCap?`، وأفضل كابتن كان ${esc(bestCap[2])} بالجولة ${bestCap[0]} (${bestCap[1]})`:''}.`);
   const deal=x=>`${esc(pn(x[2]))} بدال ${esc(pn(x[1]))} بالجولة ${x[0]} (${sgn(x[3])})`;
   rp.push(ledger.length?`سوّى ${ntr} انتقال ودفع ${hits?hits+' نقطة خصومات':'ولا نقطة خصومات'}.${deals.length?` أنجح صفقة: ${deal(deals[0])}${deals.length>1?`، وأسوأها ${deal(deals.at(-1))}`:''}.`:''}`:'ما سوّى ولا انتقال طول الموسم.');
   rp.push(`ضيّع ${bench} نقطة على الدكة. ${chips.length?'البطاقات اللي لعبها: '+esc(chips.join('، '))+'.':'ما لعب ولا بطاقة للحين.'}`);
@@ -251,7 +252,7 @@ function team(e,g){
    <div><small>المعدل بالجولة</small><b>${avg}</b><p>نقطة صافية${open?' · بدون ج'+last:''}</p></div>
    <div><small>أفضل جولة</small><b>${best[1]}</b><p>الجولة ${best[0]}</p></div>
    <div><small>بطل / مرقعة</small><b>${w} / ${l}</b><p>عدد الجولات</p></div>
-   <div><small>نقاط الكباتن</small><b>${capT}</b><p>أفضلها ${esc(bestCap[2])} (${bestCap[1]})</p></div>
+   <div><small>نقاط الكباتن</small><b>${capT}</b><p>${bestCap?`أفضلها ${esc(bestCap[2])} (${bestCap[1]})`:''}</p></div>
    <div><small>الخصومات</small><b>${hits}</b><p>${ntr} انتقال بالموسم</p></div>
    <div><small>نقاط الدكة</small><b>${bench}</b><p>ضاعت على الدكة</p></div>
   </div></div></section>
@@ -287,7 +288,7 @@ function stats(){
     const r=RG[g];
     ents.forEach(e=>{const h=H(e,g);if(!h||!S.picks[g]?.[e])return;const n=net(e,g),c=S.chip[g]?.[e];
       put('top',n,e,g,'');put('low',n,e,g,'',1);
-      const cp=capPts(g,e);put('bcap',cp,e,g,capName(g,e));put('wcap',cp,e,g,capName(g,e),1);
+      if(!isBus(g,e)){const cp=capPts(g,e);put('bcap',cp,e,g,capName(g,e));put('wcap',cp,e,g,capName(g,e),1)}
       if(!swapAll(g,e))(S.tr[g]?.[e]||[]).forEach(([o,i])=>{const d=pts(g,i)-pts(g,o);const t=`${pn(i)} بدال ${pn(o)}`;put('bdeal',d,e,g,t);put('wdeal',d,e,g,t,1)});
       if(c){put('bchip',n,e,g,chipName(c));put('wchip',n,e,g,chipName(c),1)}
       put('bench',h[4],e,g,'');put('hit',h[3],e,g,'');
@@ -318,7 +319,7 @@ function stats(){
   <section><div class="wrap"><h2>فلتات الموسم</h2><div class="rg">${fame}</div></div></section>
   <section><div class="wrap"><h2>سواد الوجه</h2><div class="rg">${shame}</div></div></section>
   <section><div class="wrap"><h2>المستحنكين</h2><p class="hint" style="margin:-4px 0 10px">المستحنك: اللي لعب بلاعب أساسي محد بالقروب انتبه له غيره بتلك الجولة. كل نقطة يجيبها تدخل جيبه لحاله، والباقين يتفرجون والفارق يكبر.</p>
-   <div class="box"><p class="nt" style="margin-top:0;font-weight:700">أقوى 10 حنكات</p>${hits.slice(0,10).map((x,i)=>`<div class="dh"><span class="dn">${i+1}</span><div class="sh sm" style="background:${kit(pteam(x.id))[0]};color:${kit(pteam(x.id))[1]};border-color:${kit(pteam(x.id))[2]}">${esc(S.teams[pteam(x.id)]?.[1]||'')}</div><div class="dt"><div class="dp"><bdi>${esc(pn(x.id))}</bdi>${x.m>1?' <span class="cv2">كابتن</span>':''}</div><p>${lnk(x.e,x.g)} لحاله كان يملكه بالجولة ${x.g}. جاب له ${x.v} نقطة${x.m>1?` (${pts(x.g,x.id)} × ${x.m})`:''} ما أخذها أحد غيره، وجولته كانت ${net(x.e,x.g)} نقطة${RG[x.g]?.champ==x.e?' وطلع <b>بطل الجولة</b>':`، المركز ${x.r} من ${x.n} بالجولة`}.</p></div><b class="dv">${x.v}</b></div>`).join('')}</div>
+   <div class="box"><p class="nt" style="margin-top:0;font-weight:700">أقوى 10 حنكات</p>${hits.slice(0,10).map((x,i)=>`<div class="dh"><span class="dn">${i+1}</span><div class="sh sm" style="background:${kit(pteam(x.id))[0]};color:${kit(pteam(x.id))[1]};border-color:${kit(pteam(x.id))[2]}">${esc(S.teams[pteam(x.id)]?.[1]||'')}</div><div class="dt"><div class="dp"><bdi>${esc(pn(x.id))}</bdi>${x.m>1?` <span class="cv2">${isBus(x.g,x.e)?'دبل الدفاع':'كابتن'}</span>`:''}</div><p>${lnk(x.e,x.g)} لحاله كان يملكه بالجولة ${x.g}. جاب له ${x.v} نقطة${x.m>1?` (${pts(x.g,x.id)} × ${x.m})`:''} ما أخذها أحد غيره، وجولته كانت ${net(x.e,x.g)} نقطة${RG[x.g]?.champ==x.e?' وطلع <b>بطل الجولة</b>':`، المركز ${x.r} من ${x.n} بالجولة`}.</p></div><b class="dv">${x.v}</b></div>`).join('')}</div>
    <h3 class="h3">مين استفاد أكثر</h3>
    ${tl.map((x,i)=>{const pl=Object.entries(x.pl||{}).sort((a,b)=>b[1]-a[1]);const best=hits.find(y=>y.e==x.e);return `<div class="box du"><div class="mh"><a href="#team-${x.e}">${i+1}. ${esc(nick(x.e))}</a><span class="rk"><b>${x.v}</b> نقطة فريدة</span></div>
     ${x.n?`<p class="nt">استحنك ${x.n} مرة. أقوى حنكة له ${best?`<bdi>${esc(pn(best.id))}</bdi> بالجولة ${best.g} (${best.v} نقطة)`:''}، وهذول أكثر اللاعبين اللي استحنك فيهم:</p><div class="pp">${pl.slice(0,5).map(([id,v])=>`<span><bdi>${esc(pn(id))}</bdi> <b>${v}</b></span>`).join('')}</div>`:'<p class="nt m">ما عنده ولا لاعب فريد، يمشي ورا القطيع.</p>'}</div>`}).join('')}
