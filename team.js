@@ -36,6 +36,9 @@ const order=g=>{const r=RG[g]||RG[latest];return [...r.managers].sort((a,b)=>a.r
 const capOf=(g,e)=>{const p=S.picks[g]?.[e];if(!p)return null;const d=p.filter(x=>x[1]>=2&&(x[2]==1||S.chip[g]?.[e]=='2capt'));if(d.length)return d;const v=p.find(x=>x[2]==2&&x[1]>=2);return v?[v]:[p.find(x=>x[2]==1)]};
 const capPts=(g,e)=>(capOf(g,e)||[]).reduce((s,x)=>s+pts(g,x[0])*Math.max(x[1],1),0);
 const capName=(g,e)=>(capOf(g,e)||[]).map(x=>pn(x[0])).join(' + ');
+// pdbus chip: every defender counts double and nobody is captain
+const isBus=(g,e)=>S.chip[g]?.[e]=='pdbus';
+const busPts=(g,e)=>(S.picks[g]?.[e]||[]).filter(x=>x[1]>=2).reduce((s,x)=>s+pts(g,x[0])*x[1],0);
 const isFinal=g=>S.final.includes(g);
 const net=(e,g)=>{const h=H(e,g);return h?h[0]-(g>=GROSS?0:h[3]):null};
 
@@ -87,7 +90,7 @@ function moves(g){
   h+=ents.map(e=>{
     const hh=H(e,g),r=lr(g,e),c=capOf(g,e),pc=capOf(g-1,e);
     const cn=capName(g,e),pcn=pc?capName(g-1,e):'';
-    const capTxt=pc&&pcn!==cn?`غيّر الكابتن من ${esc(pcn)} إلى ${esc(cn)} (${capPts(g,e)})`:`الكابتن ${esc(cn)} (${capPts(g,e)})`;
+    const capTxt=isBus(g,e)?`🛡️ الدفاع ×2 (${busPts(g,e)})، بدون كابتن`:pc&&!isBus(g-1,e)&&pcn!==cn?`غيّر الكابتن من ${esc(pcn)} إلى ${esc(cn)} (${capPts(g,e)})`:`الكابتن ${esc(cn)} (${capPts(g,e)})`;
     const d=r?r.last_rank-r.rank:0;
     const mv=r?(r.new?'جديد':d>0?`▲ ${d}`:d<0?`▼ ${-d}`:'ثابت'):'';
     const trs=S.tr[g]?.[e]||[],subs=S.subs[g]?.[e]||[];
@@ -104,7 +107,7 @@ function pitch(g,e){
   const p=S.picks[g][e],sub=S.subs[g]?.[e]||[];
   const sin=new Set(sub.map(x=>x[0])),sout=new Set(sub.map(x=>x[1]));
   const card=x=>{const[id,m,f]=x;const t=pteam(id);const v=pts(g,id)*Math.max(m,1);
-    return `<div class="pl${m==0&&sout.has(id)?' off':''}"><div class="sh" style="background:${kit(t)[0]};color:${kit(t)[1]};border-color:${kit(t)[2]}">${esc(S.teams[t]?.[1]||'')}</div>${f==1?'<span class="cv">C</span>':f==2?'<span class="cv v">V</span>':''}${sin.has(id)?'<span class="sb in">↑</span>':sout.has(id)?'<span class="sb out">↓</span>':''}<div class="nmx">${esc(pn(id))}</div><div class="px">${v}</div></div>`};
+    return `<div class="pl${m==0&&sout.has(id)?' off':''}"><div class="sh" style="background:${kit(t)[0]};color:${kit(t)[1]};border-color:${kit(t)[2]}">${esc(S.teams[t]?.[1]||'')}</div>${isBus(g,e)?(m>=2?'<span class="cv">×2</span>':''):f==1?'<span class="cv">C</span>':f==2?'<span class="cv v">V</span>':''}${sin.has(id)?'<span class="sb in">↑</span>':sout.has(id)?'<span class="sb out">↓</span>':''}<div class="nmx">${esc(pn(id))}</div><div class="px">${v}</div></div>`};
   const xi=p.slice(0,11),bench=p.slice(11);
   let h='<div class="pitch">';
   for(const ps of[1,2,3,4]){const row=xi.filter(x=>ppos(x[0])==ps);if(row.length)h+=`<div class="ln2">${row.map(card).join('')}</div>`}
@@ -153,7 +156,7 @@ function team(e,g){
    <div><small>قيمة الفريق</small><b>${hg[6]?(hg[6]/10).toFixed(1):'—'}</b><i>مليون</i></div>
   </div>
   ${pitch(g,e)}
-  <div class="box" style="margin-top:12px"><div class="row" style="margin-top:0"><span>الكابتن: ${esc(capName(g,e))} (${capPts(g,e)})</span>${S.chip[g]?.[e]?`<span class="chip">${esc(chipName(S.chip[g][e]))}</span>`:''}${hg[3]?`<span class="hit">خصم ${hg[3]}</span>`:''}<span>الدكة ${hg[4]}</span></div>
+  <div class="box" style="margin-top:12px"><div class="row" style="margin-top:0"><span>${isBus(g,e)?`🛡️ الدفاع ×2: ${busPts(g,e)} · بدون كابتن`:`الكابتن: ${esc(capName(g,e))} (${capPts(g,e)})`}</span>${S.chip[g]?.[e]?`<span class="chip">${esc(chipName(S.chip[g][e]))}</span>`:''}${hg[3]?`<span class="hit">خصم ${hg[3]}</span>`:''}<span>الدكة ${hg[4]}</span></div>
    ${trs.length?'<p class="nt" style="font-weight:700">انتقالات الجولة</p>'+trs.map(([o,i])=>trRow(g,o,i)).join(''):'<p class="nt m">ما سوّى انتقالات بهالجولة.</p>'}
    ${subs.map(([i,o])=>`<p class="nt">من الدكة: ${esc(pn(i))} دخل بدال ${esc(pn(o))} وجاب ${pts(g,i)}</p>`).join('')}
    ${RG[g]?.cards?.[e]?`<p class="nt" style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px">${esc(RG[g].cards[e])}</p>`:''}</div></div>
