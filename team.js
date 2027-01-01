@@ -4,6 +4,10 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const nick=e=>D.league.nick?.[e]||e;
 const R=[...D.rounds].sort((a,b)=>a.gw-b.gw);
 const RG={};R.forEach(r=>RG[r.gw]=r);
+// from this round on, a round's score, winner and loser are before the transfer cost (totals still pay it)
+const GROSS=17;
+R.filter(r=>r.gw>=GROSS).forEach(r=>{const l=[...r.managers].sort((a,b)=>b.pts-a.pts),at=e=>l.find(m=>m.entry==e)?.pts;
+  if(at(r.champ)!=l[0].pts)r.champ=l[0].entry;if(at(r.loser)!=l.at(-1).pts)r.loser=l.at(-1).entry});
 const latest=R[R.length-1].gw;
 const byNick={};Object.entries(D.league.nick||{}).forEach(([e,n])=>byNick[n]=+e);
 const CH={uteam:'التشكيلة المفتوحة','2capt':'الكابتن المزدوج',wildcard:'الوايلد كارد',pdbus:'بطاقة pdbus'};
@@ -33,7 +37,7 @@ const capOf=(g,e)=>{const p=S.picks[g]?.[e];if(!p)return null;const d=p.filter(x
 const capPts=(g,e)=>(capOf(g,e)||[]).reduce((s,x)=>s+pts(g,x[0])*Math.max(x[1],1),0);
 const capName=(g,e)=>(capOf(g,e)||[]).map(x=>pn(x[0])).join(' + ');
 const isFinal=g=>S.final.includes(g);
-const net=(e,g)=>{const h=H(e,g);return h?h[0]-h[3]:null};
+const net=(e,g)=>{const h=H(e,g);return h?h[0]-(g>=GROSS?0:h[3]):null};
 
 // confirmed transfers: the squad the round started with vs the squad before it
 // (after a free-hit style "uteam" round the squad goes back, so compare with the round before that)
@@ -118,7 +122,7 @@ function team(e,g){
   const fin=gl.filter(isFinal);
   // season stats (all rounds played)
   let sum=0,best=null,worst=null,hits=0,bench=0,ntr=0,capT=0,bestCap=null;const contrib={},ledger=[],chips=[];
-  gl.forEach(x=>{const n=net(e,x),hh=H(e,x);sum+=n;hits+=hh[3];bench+=hh[4];ntr+=(S.tr[x]?.[e]||[]).length;
+  gl.forEach(x=>{const n=net(e,x),hh=H(e,x);sum+=hh[0]-hh[3];hits+=hh[3];bench+=hh[4];ntr+=(S.tr[x]?.[e]||[]).length;
     if(!best||n>best[1])best=[x,n];if(!worst||n<worst[1])worst=[x,n];
     const cp=capPts(x,e);capT+=cp;if(!bestCap||cp>bestCap[1])bestCap=[x,cp,capName(x,e)];
     S.picks[x][e].forEach(([id,m])=>{if(m>0)contrib[id]=(contrib[id]||0)+pts(x,id)*m});
@@ -143,7 +147,7 @@ function team(e,g){
    <h1 style="margin-top:14px">${esc(nick(e))}</h1><p class="sub">${esc(lr(latest,e)?.team||'')} · ${r?'المركز '+r.rank+' بالدوري':''} · <a class="lk" href="#h2h-${e}-${order(latest).find(x=>x!=e)}">قارنه بفريق ثاني</a></p>
    ${gwChips(gl,g,x=>`#team-${e}-gw${x}`)}</div></div>
   <div class="wrap pull"><div class="kp">
-   <div><small>نقاط الجولة ${g}</small><b>${net(e,g)}</b><i>${hg[3]?'بعد خصم '+hg[3]:isFinal(g)?'':'مبدئي'}</i></div>
+   <div><small>نقاط الجولة ${g}</small><b>${net(e,g)}</b><i>${hg[3]?(g>=GROSS?`<bdi dir="ltr">-${hg[3]}</bdi> خصم من المجموع`:'بعد خصم '+hg[3]):isFinal(g)?'':'مبدئي'}</i></div>
    <div><small>المجموع بعد الجولة ${g}</small><b>${num(hg[1])}</b><i>${rg?'المركز '+rg.rank+' بالقروب':''}</i></div>
    <div><small>الترتيب العام</small><b>${hg[5]?num(hg[5]):'—'}</b><i>بين كل اللاعبين</i></div>
    <div><small>قيمة الفريق</small><b>${hg[6]?(hg[6]/10).toFixed(1):'—'}</b><i>مليون</i></div>
@@ -192,7 +196,7 @@ function stats(){
   const own={};
   fg.forEach(g=>{
     const r=RG[g];
-    ents.forEach(e=>{const h=H(e,g);if(!h||!S.picks[g]?.[e])return;const n=h[0]-h[3],c=S.chip[g]?.[e];
+    ents.forEach(e=>{const h=H(e,g);if(!h||!S.picks[g]?.[e])return;const n=net(e,g),c=S.chip[g]?.[e];
       put('top',n,e,g,'');put('low',n,e,g,'',1);
       const cp=capPts(g,e);put('bcap',cp,e,g,capName(g,e));put('wcap',cp,e,g,capName(g,e),1);
       (S.tr[g]?.[e]||[]).forEach(([o,i])=>{const d=pts(g,i)-pts(g,o);const t=`${pn(i)} بدال ${pn(o)}`;put('bdeal',d,e,g,t);put('wdeal',d,e,g,t,1)});
@@ -256,7 +260,7 @@ function h2h(a,b){
   let wa=0,wb=0,dw=0;const sa={best:null,cap:0,hit:0,bench:0,tr:0,sum:0},sb={best:null,cap:0,hit:0,bench:0,tr:0,sum:0};
   const ca={},cb={};
   gl.forEach(g=>{const na=net(a,g),nb=net(b,g);na>nb?wa++:nb>na?wb++:dw++;
-    [[a,sa,ca],[b,sb,cb]].forEach(([e,s,c])=>{const h=H(e,g),n=h[0]-h[3];s.sum+=n;if(!s.best||n>s.best[1])s.best=[g,n];s.cap+=capPts(g,e);s.hit+=h[3];s.bench+=h[4];s.tr+=(S.tr[g]?.[e]||[]).length;
+    [[a,sa,ca],[b,sb,cb]].forEach(([e,s,c])=>{const h=H(e,g),n=net(e,g);s.sum+=h[0]-h[3];if(!s.best||n>s.best[1])s.best=[g,n];s.cap+=capPts(g,e);s.hit+=h[3];s.bench+=h[4];s.tr+=(S.tr[g]?.[e]||[]).length;
       S.picks[g][e].forEach(([id,m])=>{if(m>0)c[id]=(c[id]||0)+pts(g,id)*m})})});
   const ta=H(a,last)[1],tb=H(b,last)[1],gap=ta-tb;
   const diff=[...new Set([...Object.keys(ca),...Object.keys(cb)])].map(id=>[id,(ca[id]||0)-(cb[id]||0)]);
