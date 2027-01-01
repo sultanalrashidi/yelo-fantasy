@@ -15,6 +15,26 @@ const chipName=c=>CH[c]||c;
 // real club colours: [shirt, text, ring]
 const KIT={AHL:['#0b7a3e','#fff','#fff'],FAT:['#1565c0','#fff','#fff'],FYH:['#f47b20','#13294b','#13294b'],HIL:['#0055a5','#fff','#fff'],ETT:['#007a3d','#fff','#d7262e'],ITT:['#ffd100','#111','#111'],KLJ:['#1e8449','#ffd100','#ffd100'],NAS:['#fcd116','#1b2a6b','#1b2a6b'],RIY:['#c8102e','#fff','#111'],SHB:['#ffffff','#111','#111'],TWN:['#ffc20e','#13294b','#13294b'],QAD:['#d71920','#ffd100','#ffd100'],KLD:['#1f7a3c','#e8c15a','#e8c15a'],NEO:['#f05a28','#fff','#fff'],HAZ:['#f7941d','#111','#111'],ABH:['#1b6b3a','#ffd100','#ffd100'],FSL:['#5b2c83','#fff','#fff'],DIR:['#ffffff','#0d4d2e','#c9a227']};
 const kit=t=>KIT[S.teams[t]?.[1]]||['#334155','#fff','#fff'];
+// the lineup is drawn like the official fantasy site: a pitch seen from behind the goal, club shirts, a white name
+// bar and a coloured bar under it (lime: playing now, blue: finished, grey: still to play, with the opponent)
+const CODE={AHL:6770,FAT:6772,FYH:10483,HIL:1317,ETT:5680,ITT:1316,KLJ:1364,NAS:6780,RIY:9622,SHB:6774,TWN:6778,QAD:6775,KLD:15213,NEO:15209,HAZ:6846,ABH:9619,FSL:6777,DIR:9621};
+const shBad=new Set();
+// a shirt picture that fails to load gives way to a drawn shirt in the club's colours
+window.RSLsh=el=>{shBad.add(el.getAttribute('src'));el.parentNode.classList.add('noimg');el.remove()};
+function shirt(t,gk){
+  const sn=S.teams[t]?.[1]||'',c=CODE[sn],k=kit(t),src=c?`https://fantasy.spl.com.sa/dist/img/shirts/standard/shirt_${c}${gk?'_1':''}-110.webp`:'',ok=src&&!shBad.has(src);
+  return `<span class="sht${ok?'':' noimg'}" style="--k:${k[0]};--kt:${k[1]}">${ok?`<img src="${src}" alt="" width="46" height="46" onerror="RSLsh(this)">`:''}<b>${esc(sn)}</b></span>`}
+// o: {id, badge:'C'|'V'|'×2', sub:'in'|'out', tag, bon, bar, cls:'live'|'done'|'pre', off}
+function pcard(o,lbl){const nm=pn(o.id),L=nm.length;
+  return `<div class="pl${o.off?' off':''}">${shirt(pteam(o.id),ppos(o.id)==1)}${o.badge?`<span class="cv${o.badge.length>1?' x':''}">${o.badge}</span>`:''}${o.sub?`<span class="sb ${o.sub}">${o.sub=='in'?'↑':'↓'}</span>`:o.tag?`<span class="sb tg">${o.tag}</span>`:''}${o.bon?`<span class="bn">+${o.bon}B</span>`:''}<div class="pb"><div class="nmx" style="--n:${L}">${esc(nm)}</div><div class="px ${o.cls||'done'}">${o.bar}</div></div>${lbl!=null?`<small class="bl">${lbl}</small>`:''}</div>`}
+const FIELD=`<svg class="ft" viewBox="0 0 100 200" preserveAspectRatio="none" aria-hidden="true"><rect x="40" y="6" width="20" height="28" fill="rgba(255,255,255,.14)"/><path d="M44 6V34M48 6V34M52 6V34M56 6V34M40 13H60M40 20H60M40 27H60" stroke-width="1" opacity=".55"/><path d="M40 34V6H60V34" stroke-width="3"/><path d="M14 34H86M14 34L0 200M86 34L100 200M25 34L22.5 124H77.5L75 34M36 34L35.2 72H64.8L64 34"/></svg><svg class="fb" viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0 64H100"/><ellipse cx="50" cy="64" rx="29" ry="60"/></svg>`;
+function pitchBox(xi,bench){
+  let h=`<div class="pitch"><div class="fld">${FIELD}<i class="brd r">فانتزي يلو</i><i class="brd l">دوري يلو</i>`;
+  for(const ps of[1,2,3,4]){const row=xi.filter(o=>ppos(o.id)==ps);if(row.length)h+=`<div class="ln2">${row.map(o=>pcard(o)).join('')}</div>`}
+  let n=0;
+  return h+`</div><div class="bench"><div class="ln2">${bench.map(o=>pcard(o,ppos(o.id)==1?'حارس المرمى':++n)).join('')}</div></div></div>`}
+// who a club plays in a round, as the official site writes it: the opponent and (H) or (A)
+const oppTxt=(fs,t)=>fs.map(f=>{const h=f[0]??f.h,a=f[1]??f.a,o=h==t?a:h;return `${esc(fs.length>1?S.teams[o]?.[1]||'':(S.teams[o]?.[0]||'').replace(/ـ/g,'').trim())} (${h==t?'H':'A'})`}).join('، ');
 const times=n=>n==0?'ولا مرة':n==1?'مرة':n==2?'مرتين':n+' مرات';
 const num=n=>Number(n).toLocaleString('en-US');
 let S=null;
@@ -138,13 +158,11 @@ function moves(g){
 function pitch(g,e){
   const p=S.picks[g][e],sub=S.subs[g]?.[e]||[];
   const sin=new Set(sub.map(x=>x[0])),sout=new Set(sub.map(x=>x[1]));
-  const card=x=>{const[id,m,f]=x;const t=pteam(id);const v=pts(g,id)*Math.max(m,1);
-    return `<div class="pl${m==0&&sout.has(id)?' off':''}"><div class="sh" style="background:${kit(t)[0]};color:${kit(t)[1]};border-color:${kit(t)[2]}">${esc(S.teams[t]?.[1]||'')}</div>${isBus(g,e)?(m>=2?'<span class="cv">×2</span>':''):f==1?'<span class="cv">C</span>':f==2?'<span class="cv v">V</span>':''}${sin.has(id)?'<span class="sb in">↑</span>':sout.has(id)?'<span class="sb out">↓</span>':''}<div class="nmx">${esc(pn(id))}</div><div class="px">${v}</div></div>`};
-  const xi=p.slice(0,11),bench=p.slice(11);
-  let h='<div class="pitch">';
-  for(const ps of[1,2,3,4]){const row=xi.filter(x=>ppos(x[0])==ps);if(row.length)h+=`<div class="ln2">${row.map(card).join('')}</div>`}
-  h+=`<div class="bench"><small>الدكة</small><div class="ln2">${bench.map(card).join('')}</div></div></div>`;
-  return h;
+  // a round that is still running: a club whose match has not started shows its opponent instead of points
+  const wait=t=>{if(isFinal(g))return null;const fs=(S.fx?.[g]||[]).filter(f=>f[0]==t||f[1]==t);return fs.length&&fs.every(f=>!f[3])?fs:null};
+  const card=x=>{const[id,m,f]=x,t=pteam(id),w=wait(t);
+    return {id,badge:isBus(g,e)?(m>=2?'×2':''):f==1?'C':f==2?'V':'',sub:sin.has(id)?'in':sout.has(id)?'out':'',off:m==0&&sout.has(id),bar:w?oppTxt(w,t):pts(g,id)*Math.max(m,1),cls:w?'pre':'done'}};
+  return pitchBox(p.slice(0,11).map(card),p.slice(11).map(card));
 }
 
 function team(e,g){
@@ -187,7 +205,7 @@ function team(e,g){
    <div><small>الترتيب العام</small><b>${hg[5]?num(hg[5]):'—'}</b><i>بين كل اللاعبين</i></div>
    <div><small>قيمة الفريق</small><b>${hg[6]?(hg[6]/10).toFixed(1):'—'}</b><i>مليون</i></div>
   </div>
-  ${pitch(g,e)}
+  ${pitch(g,e)}${isFinal(g)?'':'<p class="hint pk"><i class="k done"></i>انحسبت نقاطه <i class="k pre"></i>باقي له، ومكتوب الخصم. النقاط اللحظية بصفحة اللايف.</p>'}
   <div class="box" style="margin-top:12px"><div class="row" style="margin-top:0"><span>${isBus(g,e)?`🛡️ الدفاع ×2: ${busPts(g,e)} · بدون كابتن`:`الكابتن: ${esc(capName(g,e))} (${capPts(g,e)})`}</span>${S.chip[g]?.[e]?`<span class="chip">${esc(chipName(S.chip[g][e]))}</span>`:''}${hg[3]?`<span class="hit">خصم ${hg[3]}</span>`:''}<span>الدكة ${hg[4]}</span></div>
    ${trs.length?'<p class="nt" style="font-weight:700">انتقالات الجولة</p>'+trs.map(([o,i])=>trRow(g,o,i)).join(''):'<p class="nt m">ما سوّى انتقالات بهالجولة.</p>'}
    ${subs.map(([i,o])=>`<p class="nt">من الدكة: ${esc(pn(i))} دخل بدال ${esc(pn(o))} وجاب ${pts(g,i)}</p>`).join('')}
@@ -338,7 +356,7 @@ function h2h(a,b){
 }
 
 // shared with live.js
-window.RSL={load,get S(){return S},D,R,RG,v2,setTab,esc,nick,pn,pteam,ppos,kit,order,isFinal,H,lnk,times,num,chipName};
+window.RSL={load,get S(){return S},D,R,RG,v2,setTab,pitchBox,oppTxt,esc,nick,pn,pteam,ppos,kit,order,isFinal,H,lnk,times,num,chipName};
 
 let busy=0;
 async function route(){

@@ -9,7 +9,7 @@ const T365={14895:'HAZ',8947:'QAD',8946:'AHL',8943:'ETT',8942:'FAT',55800:'KLD',
 // RSL Fantasy scoring (bootstrap game_config.scoring); bonus is left out until the fantasy site adds it
 const SC={goal:{1:6,2:6,3:5,4:5},cs:{1:5,2:4,3:1,4:0},gc:{1:-1,2:-1,3:0,4:0},assist:3,yellow:-1,red:-3,og:-2,penmiss:-2};
 
-let S,g,timer=0,clock=0,games=[],det={},last=0,err='',seen=null,fresh=new Set(),view={e:0,a:0,b:0},memo={},lastRows=[],lastFeed=[];
+let S,g,timer=0,clock=0,games=[],det={},last=0,err='',seen=null,fresh=new Set(),view={e:0,a:0,b:0},memo={},lastRows=[],lastFeed=[],lastPitch='',pitchEl=null;
 let me=+(localStorage.getItem('rsl_me')||0),ac=null;
 // demo mode (demo.json): replays a finished round's real matches as if live, sped up, in waves
 let demo=null,raw={};
@@ -369,18 +369,22 @@ function duel(rows){
 }
 function team(rows,fd){
   const r=rows.find(x=>x.e==view.e)||rows[0];const e=r.e;
-  const card=x=>{const t=pteam(x.id),k=T.kit(t),s=ST[x.st]||['',''];
-    return `<div class="pl${x.st=='dnp'?' off':''}"><div class="sh" style="background:${k[0]};color:${k[1]};border-color:${k[2]}">${esc(short(t))}</div>${bus(e)?(x.m>=2?'<span class="cv">×2</span>':''):x.f==1?'<span class="cv">C</span>':x.f==2?'<span class="cv v">V</span>':''}${x.in?'<span class="sb in">↑</span>':x.out?'<span class="sb out">↓</span>':`<span class="sb st ${x.st}">${s[0]}</span>`}${x.bon?`<span class="bn">+${x.bon}B</span>`:''}<div class="nmx">${esc(pn(x.id))}</div><div class="px">${x.m>0?x.v:x.p}</div></div>`};
-  const xi=r.pl.slice(0,11),bench=r.pl.slice(11);
-  let p='<div class="pitch">';for(const ps of[1,2,3,4]){const row=xi.filter(x=>ppos(x.id)==ps);if(row.length)p+=`<div class="ln2">${row.map(card).join('')}</div>`}
-  p+=`<div class="bench"><small>الدكة</small><div class="ln2">${bench.map(card).join('')}</div></div></div>`;
+  // bar under the name, as on the official site: lime while his match is on, blue once it is over, grey with the opponent before it
+  const card=x=>{const t=pteam(x.id),fs=fixtures().filter(f=>f.h==t||f.a==t),pre=x.st=='pre'||x.st=='none';
+    return {id:x.id,badge:bus(e)?(x.m>=2?'×2':''):x.f==1?'C':x.f==2?'V':'',sub:x.in?'in':x.out?'out':'',tag:x.st=='dnp'||x.st=='bench'?ST[x.st][0]:'',bon:x.bon,off:x.st=='dnp',
+      bar:pre?(fs.length?T.oppTxt(fs,t):'–'):x.m>0?x.v:x.p,cls:pre?'pre':x.st=='live'||x.st=='bench'?'live':'done'}};
+  const p=T.pitchBox(r.pl.slice(0,11).map(card),r.pl.slice(11).map(card));
   const mine=fd.filter(x=>x.ow.some(o=>o.e==e));
+  // an unchanged lineup keeps its drawn element, so the shirts do not blink on every refresh
+  const keep=p===lastPitch&&pitchEl?.isConnected?pitchEl:null;lastPitch=p;
   T.v2.innerHTML=`<div class="vh"><div class="wrap"><div class="chips" role="group" aria-label="الفرق">${rows.map(x=>`<button type="button" data-h="#live-${x.e}" aria-pressed="${x.e==e}">${esc(nick(x.e))}</button>`).join('')}</div>
    <h1 style="margin-top:14px">${esc(nick(e))} لايف</h1><p class="sub"><a class="lk" href="#live">← الترتيب اللايف</a> · <span id="ago">آخر تحديث ${ago()}</span></p></div></div>
    <div class="wrap pull"><div class="kp"><div><small>نقاط الجولة</small><b>${r.gross}</b><i>${[qTxt(r)||'رسمي',r.hit?`${ltr(-r.hit)} خصم`:''].filter(Boolean).join(' · ')}</i></div><div><small>المجموع</small><b>${T.num(r.total)}</b><i>المركز ${r.rank}</i></div>
    <div><small>لعبوا / يلعبون / باقي</small><b>${r.c.done} / ${r.c.live} / ${r.c.left}</b><i>من الأساسيين</i></div>${r.def!=null?`<div><small>الدفاع ×2</small><b>${r.def}</b><i>بدون كابتن</i></div>`:`<div><small>الكابتن</small><b>${r.cap.reduce((t,x)=>t+x.v,0)}</b><i>${r.cap.map(x=>esc(pn(x.id))).join(' + ')||'—'}</i></div>`}</div>${r.subs.length||r.burn?`<div class="box" style="margin-top:10px">${r.subs.map(([i,o])=>`<p class="nt" style="margin:0 0 4px">↑ <bdi>${esc(pn(i))}</bdi> بيدخل بدال <bdi>${esc(pn(o))}</bdi> (ما لعب)</p>`).join('')}${r.burn?`<p class="nt" style="margin:0">🔥 انحرق على الدكة ${r.burn} نقطة</p>`:''}</div>`:''}
-   ${p}<p class="hint">✓ لعب · ▶ يلعب الحين · ⏳ باقي · ✗ ما لعب · ↑↓ تبديل تلقائي متوقع · B بونص رسمي.</p>
+   ${p}<p class="hint pk"><i class="k live"></i>يلعب الحين <i class="k done"></i>خلصت مباراته <i class="k pre"></i>باقي له، ومكتوب الخصم · ⏳ على دكة فريقه · ✗ ما لعب · ↑↓ تبديل تلقائي متوقع · B بونص رسمي.</p>
    ${mine.length?`<div class="box fd" style="margin-top:12px">${mine.map(x=>item(x)).join('')}</div>`:''}</div>`;
+  if(keep)T.v2.querySelector('.pitch')?.replaceWith(keep);
+  pitchEl=T.v2.querySelector('.pitch');
 }
 
 function demoTick(){if(window.RSL_OFFTEST)offLoad();
