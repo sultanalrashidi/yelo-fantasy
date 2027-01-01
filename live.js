@@ -18,19 +18,26 @@ const FAPI='https://yelo-fantasy.sa-1818-e23.workers.dev/';
 let OFF=null,OFX=null,offAt=0;const OSEEN={};
 async function offLoad(){if(demo&&!window.RSL_OFFTEST||Date.now()-offAt<45000)return;offAt=Date.now();
   try{const [a,b]=await Promise.all([fetch(`${FAPI}event/${g}/live/?lite=1`,{cache:'no-store'}),fetch(`${FAPI}fixtures/?event=${g}`,{cache:'no-store'})]);
-    if(a.ok&&b.ok){OFF=await a.json();OFX=await b.json()}}catch(e){}}
-// corrections from the official numbers: assists 365 does not show (penalty won, deflections), fan MOTM,
-// official bonus once added; when the fantasy site marks the match finished, its total replaces the estimate
+    if(!a.ok||!b.ok)throw 0;const [x,y]=await Promise.all([a.json(),b.json()]);OFF=x;OFX=y}catch(e){offAt-=35000}}
+// one player's official line for one match; null until the official numbers are here
+const sumPts=x=>(x?.stats||[]).reduce((a,s)=>a+(s.points||0),0);
+function offOf(pid,f){
+  const fx=OFF&&OFX?.find(x=>x.team_h==f.h&&x.team_a==f.a);if(!fx)return null;
+  const ex=OFF[pid]?.find(x=>x.fixture==fx.id),sv=k=>ex?.stats.find(s=>s.identifier==k),bo=fx.stats?.find(s=>s.identifier=='bonus');
+  return {ex,sv,fin:fx.finished||fx.finished_provisional,tot:sumPts(ex),mins:sv('minutes')?.value||0,bon:sv('bonus')?.points||0,bonOut:!!(bo&&bo.h.length+bo.a.length)}}
+// what the fantasy site itself shows for a player in this round right now
+const offPts=pid=>OFF&&!demo&&!T.isFinal(g)?(OFF[pid]||[]).reduce((a,x)=>a+sumPts(x),0):S.pts[g]?.[pid]??0;
+const offMin=pid=>OFF&&!demo&&!T.isFinal(g)?(OFF[pid]||[]).some(x=>x.stats.some(s=>s.identifier=='minutes'&&s.value>0)):S.mins[g]?.[pid]>0;
+// corrections to a running match from the official numbers: assists 365 does not show (penalty won, deflections),
+// fan MOTM, winning goal, official bonus once added
 function offFix(pid,f,gm,d,r){
-  const fx=OFX?.find(x=>x.team_h==f.h&&x.team_a==f.a),ex=fx&&OFF?.[pid]?.find(x=>x.fixture==fx.id);if(!ex)return r;
-  const sv=k=>ex.stats.find(s=>s.identifier==k),tot=ex.stats.reduce((a,s)=>a+(s.points||0),0),ob=sv('bonus')?.points||0;
-  const oa=sv('assists')?.value||0,ea=r.ev.filter(e=>e[0]=='assist').length;
-  for(let k=ea;k<oa;k++){const key=pid+':'+fx.id+':'+k;OSEEN[key]??=Math.max(1,Math.round(d.gameTime||90));
+  const o=offOf(pid,f);if(!o?.ex)return r;
+  const oa=o.sv('assists')?.value||0,ea=r.ev.filter(e=>e[0]=='assist').length;
+  for(let k=ea;k<oa;k++){const key=pid+':'+o.ex.fixture+':'+k;OSEEN[key]??=Math.max(1,Math.round(d.gameTime||90));
     r.ev.push(['assist',{num:'f'+k,order:pid,gameTime:OSEEN[key],addedTime:0,gameTimeDisplay:OSEEN[key]+"'"},gm])}
-  if((fx.finished||fx.finished_provisional)&&(sv('minutes')?.value||0)>0){r.p=tot+(ob?0:r.bon||0);r.bon=ob||r.bon;r.ofc=1;return r}
   if(oa>ea)r.p+=(oa-ea)*SC.assist;
-  r.p+=sv('fmmp')?.points||0;
-  if(ob){r.p+=ob-(r.bon||0);r.bon=ob}
+  r.p+=(o.sv('fmmp')?.points||0)+(o.sv('winning_goals')?.points||0);
+  if(o.bonOut){r.p+=o.bon-(r.bon||0);r.bon=o.bon}
   return r}
 const esc=T.esc,nick=T.nick,pn=T.pn,pteam=T.pteam,ppos=T.ppos;
 const tidOf={};
@@ -66,16 +73,21 @@ const stat=(lm,re)=>{const s=lm?.stats?.find(x=>re.test(x.name));return s?parseF
 
 // estimate one player's points this round (a club can play twice in a round)
 function est(pid){
-  const t=pteam(pid),fs=fixtures().filter(f=>f.h==t||f.a==t),off=REAL()?0:S.pts[g]?.[pid]??0,om=!REAL()&&S.mins[g]?.[pid]>0;
+  const t=pteam(pid),fs=fixtures().filter(f=>f.h==t||f.a==t),off=REAL()?0:offPts(pid),om=!REAL()&&offMin(pid);
   if(!fs.length)return {st:'none',p:0,ev:[]};
   if(!demo&&(T.isFinal(g)||S.done?.[g]?.includes(t)||fs.every(f=>f.dn)))return {st:om?'done':'dnp',p:off,ev:[],off:1};
-  const parts=fs.map(f=>f.dn?null:one(pid,f));
+  const parts=fs.map(f=>f.dn&&(demo||!offOf(pid,f))?null:one(pid,f));
   if(parts.some(x=>x&&x.off)||(parts.includes(null)&&parts.some(x=>x&&x.st!='pre')))return {st:parts.some(x=>x?.st=='live')?'live':parts.some(x=>x?.st=='pre')?'pre':om?'done':'dnp',p:off,ev:[],off:1};
   const ok=parts.filter(Boolean),p=ok.reduce((a,x)=>a+x.p,0)+(parts.includes(null)?off:0),ev=ok.flatMap(x=>x.ev),bon=ok.reduce((a,x)=>a+(x.bon||0),0);
   const st=['live','pre','bench','done','dnp'].find(k=>ok.some(x=>x.st==k))||'dnp';
   return {st:st=='done'&&ok.some(x=>x.st=='pre')?'pre':st,p,ev,bon,ko:ok.find(x=>x.ko)?.ko};
 }
+// a match the fantasy site has finished counts exactly what the site gives, plus predicted bonus until the real one is out
 function one(pid,f){
+  const r=estOne(pid,f),o=demo?null:offOf(pid,f);if(!o?.fin)return r;
+  const bon=o.bonOut?o.bon:r.bon||0;
+  return {st:o.mins>0?'done':'dnp',p:o.tot+(o.bonOut?0:bon),ev:r.ev||[],mins:o.mins,bon}}
+function estOne(pid,f){
   const pos=ppos(pid),gm=f.game,d=gm&&det[gm.id];
   if(!gm)return f.st?{off:1}:{st:'pre',p:0,ev:[],ko:f.ko};
   if(gm.statusGroup<3)return {st:'pre',p:0,ev:[],ko:gm.startTime};
@@ -102,11 +114,11 @@ function one(pid,f){
   const cbi=stat(lm,/^Clearances$/i)+stat(lm,/^Interceptions$/i)+stat(lm,/^Blocks$/i);
   if(pos==1){p-=Math.max(0,con-1);p+=Math.floor(stat(lm,/^Goalkeeper Saves$/i)/2)+Math.floor(cbi/10)}
   else{if(pos==2)p-=Math.floor(con/2);
-    if(stat(lm,/^Tackles Won$/i)>=2)p+=1;
-    if(stat(lm,/^Passes Completed$/i)>=40)p+=1;
+    p+=Math.floor(stat(lm,/^Tackles Won$/i)/(pos==4?2:3));
+    p+=Math.floor(stat(lm,/^Passes Completed$/i)/40);
     p+=Math.floor(cbi/6);
-    p+=Math.floor(stat(lm,/^Shots On Target$/i)/3);
-    p+=stat(lm,/^Big Chances Created$/i);
+    p+=Math.floor(stat(lm,/^Shots On Target$/i)/(pos==2?2:3));
+    p+=Math.floor(stat(lm,/^Big Chances Created$/i)/(pos==2?1:2));
     p-=Math.floor(stat(lm,/^Big Chances Missed$/i)/2)}
   const bon=bonusOf(d)[m.id]||0;p+=bon;
   return offFix(pid,f,gm,d,{st:live&&!subOut&&(lm?.status==1||subIn)?'live':'done',p,ev,mins,bon});
@@ -129,14 +141,14 @@ function autosub(pl,e){
 function table(){
   const ents=T.order(T.R.at(-1).gw).filter(e=>S.picks[g]?.[e]);
   const rows=ents.map(e=>{const pk=S.picks[g][e],h=T.H(e,g)||[0,0,0,0,0],hit=REAL()?0:h[3];
-    const pl=pk.map(([id,m,f])=>({id,m,f,...est(id)}));
+    const pl=pk.map(([id,m,f])=>({id,m,f,...est(id)})),offG=pl.reduce((a,x)=>a+offPts(x.id)*x.m,0);
     const subs=autosub(pl,e);let gross=0,c={done:0,live:0,left:0},burn=0;
     pl.forEach((x,i)=>{x.v=x.p*x.m;gross+=x.v;
       if(x.m>0&&!(REAL()&&x.st=='none')){if(x.st=='live')c.live++;else if(x.st=='pre'||x.st=='bench')c.left++;else c.done++}
       else if(i>=11&&(x.st=='done'||x.st=='live'))burn+=x.p});
     const prev=REAL()?h[1]:h[1]-(h[0]-hit),net=gross-hit;
     const cap=pl.filter(x=>x.m>=2&&(x.f==1||x.f==2||S.chip[g]?.[e]=='2capt'));
-    return {e,pl,net,hit,total:prev+net,prev,c,cap,subs,burn}});
+    return {e,pl,net,gross,q:demo?0:gross-offG,hit,total:prev+net,prev,c,cap,subs,burn}});
   const byPrev=[...rows].sort((a,b)=>b.prev-a.prev).map(x=>x.e);
   rows.sort((a,b)=>b.total-a.total||b.net-a.net);
   rows.forEach((r,i)=>{r.rank=i+1;r.was=byPrev.indexOf(r.e)+1});
@@ -180,6 +192,10 @@ function feed(rows){
 }
 
 const ago=()=>{const s=Math.round((Date.now()-last)/1000);return last?(s<5?'الحين':`قبل ${s} ثانية`):'…'};
+// under a round score: how much of it the fantasy site has not given yet, and the transfer cost
+const ltr=n=>`<bdi dir="ltr">${n}</bdi>`;
+const qTxt=r=>r.q>0?`منها ${r.q} تقديري`:r.q<0?`${ltr(r.q)} تقديري`:'';
+const sub2=r=>`${r.q?`<small class="q">${qTxt(r)}</small>`:''}${r.hit?`<small>${ltr(-r.hit)} خصم</small>`:''}`;
 const short=t=>S.teams[t]?.[1]||'';
 const badge=t=>{const k=T.kit(t);return `<span class="sh xs" style="background:${k[0]};color:${k[1]};border-color:${k[2]}">${esc(short(t))}</span>`};
 const when=iso=>new Date(iso).toLocaleString('ar-SA-u-nu-latn',{weekday:'long',hour:'numeric',minute:'2-digit',timeZone:'Asia/Riyadh'});
@@ -215,9 +231,9 @@ function race(rows,allDone){
   const s=[...rows].sort((a,b)=>b.net-a.net),top=s[0],bot=s.at(-1),left=r=>r.c.left+r.c.live,pl=n=>n==1?'لاعب واحد':n==2?'لاعبين':n+' لاعبين';
   if(s.length<2)return '';
   const ch=s.slice(1).filter(r=>left(r)>0).slice(0,2),up=s.at(-2);
-  let a=`<b>${esc(nick(top.e))}</b> ${allDone?'بطل الجولة':'يتصدر الجولة'} بـ${top.net}`;
+  let a=`<b>${esc(nick(top.e))}</b> ${allDone?'بطل الجولة':'يتصدر الجولة'} بـ${ltr(top.net)}${top.hit?' بعد الخصم':''}`;
   if(!allDone)a+=ch.length?'، '+ch.map(r=>`${esc(nick(r.e))} يبعد ${top.net-r.net} وباقي له ${pl(left(r))}`).join('، و'):'، ومحد باقي له لاعبين يلحقونه';
-  let b=`<b>${esc(nick(bot.e))}</b> ${allDone?'مرقعة الجولة':'بالمرقعة'} بـ${bot.net}`;
+  let b=`<b>${esc(nick(bot.e))}</b> ${allDone?'مرقعة الجولة':'بالمرقعة'} بـ${ltr(bot.net)}${bot.hit?' بعد الخصم':''}`;
   if(!allDone)b+=left(bot)?`، يحتاج ${up.net-bot.net+1} نقطة عشان يطلع ويعدّي ${esc(nick(up.e))}، وباقي له ${pl(left(bot))}`:`، وما باقي له لاعبين، أمره بيد غيره 🙃`;
   return `<div class="box race"><p>🏆 ${a}</p><p>🩹 ${b}</p></div>`;
 }
@@ -231,7 +247,7 @@ async function shareImg(){
   const nets=rows.map(r=>r.net),hi=Math.max(...nets),lo=Math.min(...nets);
   rows.forEach((r,i)=>{const y=250+i*rh;x.fillStyle=r.net==hi?'#2ff3c3':r.net==lo?'#ff2e63':'rgba(255,255,255,.08)';x.beginPath();x.roundRect(50,y,W-100,rh-16,22);x.fill();
     const dark=r.net==hi;x.fillStyle=dark?'#0b0626':'#fff';x.font=`800 40px ${F}`;x.textAlign='right';x.fillText(`${r.rank}. ${nick(r.e)}`,W-90,y+60);
-    x.textAlign='left';x.font=`900 46px ${F}`;x.fillText(String(r.net),300,y+62);x.font=`500 30px ${F}`;x.fillStyle=dark?'#0b0626':'rgba(255,255,255,.7)';x.fillText(T.num(r.total),90,y+60)});
+    x.textAlign='left';x.font=`900 46px ${F}`;x.fillText(String(r.gross),300,y+62);const gw=x.measureText(String(r.gross)).width;x.font=`500 30px ${F}`;if(r.hit){x.direction='ltr';x.fillText('-'+r.hit,312+gw,y+60);x.direction='rtl'}x.fillStyle=dark?'#0b0626':'rgba(255,255,255,.7)';x.fillText(T.num(r.total),90,y+60)});
   const n=lastFeed[0];x.textAlign='right';x.fillStyle='#fff';x.font=`700 34px ${F}`;
   if(n)x.fillText(`آخر خبر: ${({goal:'هدف',assist:'أسيست',og:'هدف بالخطأ',red:'طرد',yellow:'إنذار',penmiss:'بلنتي ضايع',cs:'طار الكلين شيت'})[n.k]} ${n.k=='cs'?short(n.tid):pn(n.id)} ${n.min}`,W-60,H-110);
   x.font=`500 28px ${F}`;x.fillStyle='rgba(255,255,255,.6)';x.fillText('sultanalrashidi.github.io/yelo-fantasy',W-60,H-55);
@@ -259,8 +275,8 @@ function draw(){
   h+=`<div class="mybar"><label>فريقي <select id="me"><option value="0">—</option><option value="-1"${me==-1?' selected':''}>📣 الكل</option>${rows.map(r=>`<option value="${r.e}"${r.e==me?' selected':''}>${esc(nick(r.e))}</option>`).join('')}</select></label><button type="button" id="snd" aria-pressed="${localStorage.getItem('rsl_snd')=='1'}">${localStorage.getItem('rsl_snd')=='1'?'🔔 الصوت شغال':'🔕 شغّل الصوت'}</button><button type="button" id="shot">📸 صورة للقروب</button></div>`;
   h+=race(rows,allDone);
   h+=`<div class="box lt"><table><thead><tr><th>#</th><th>اللاعب</th><th>الجولة</th><th>المجموع</th></tr></thead><tbody>${rows.map(r=>{const d=r.was-r.rank;
-    return `<tr data-e="${r.e}"${r.e==me?' class="me"':''}><td class="n">${r.rank}${d>0?`<span class="mv u">▲${d}</span>`:d<0?`<span class="mv d">▼${-d}</span>`:''}</td><td class="who"><b>${esc(nick(r.e))}${r.net==hi?' <em class="w">بطل</em>':r.net==lo?' <em class="l">مرقعة</em>':''}</b><span>✓${r.c.done} · ▶${r.c.live} · ⏳${r.c.left}${r.cap.length?` · C ${r.cap.map(x=>`<bdi>${esc(pn(x.id))}</bdi> ${x.v}`).join(' + ')}`:''}${r.subs.length?` · ↑ ${r.subs.map(([i])=>`<bdi>${esc(pn(i))}</bdi>`).join('، ')}`:''}${r.burn?` · 🔥 دكة ${r.burn}`:''}</span></td><td class="n big">${r.net}${r.hit?`<small>-${r.hit}</small>`:''}</td><td class="n">${T.num(r.total)}</td></tr>`}).join('')}</tbody></table>
-   <p class="hint">✓ لعبوا · ▶ يلعبون الحين · ⏳ باقي لهم. ↑ دخل من الدكة · 🔥 نقاط انحرقت على الدكة. النقاط تقديرية للمباريات اللي ما اعتمدها موقع الفانتزي، والبونص متوقع من تقييم اللاعبين. اضغط على أي اسم تشوف تشكيلته لايف.</p></div></div>`;
+    return `<tr data-e="${r.e}"${r.e==me?' class="me"':''}><td class="n">${r.rank}${d>0?`<span class="mv u">▲${d}</span>`:d<0?`<span class="mv d">▼${-d}</span>`:''}</td><td class="who"><b>${esc(nick(r.e))}${r.net==hi?' <em class="w">بطل</em>':r.net==lo?' <em class="l">مرقعة</em>':''}</b><span>✓${r.c.done} · ▶${r.c.live} · ⏳${r.c.left}${r.cap.length?` · C ${r.cap.map(x=>`<bdi>${esc(pn(x.id))}</bdi> ${x.v}`).join(' + ')}`:''}${r.subs.length?` · ↑ ${r.subs.map(([i])=>`<bdi>${esc(pn(i))}</bdi>`).join('، ')}`:''}${r.burn?` · 🔥 دكة ${r.burn}`:''}</span></td><td class="n big">${r.gross}${sub2(r)}</td><td class="n">${T.num(r.total)}</td></tr>`}).join('')}</tbody></table>
+   <p class="hint">✓ لعبوا · ▶ يلعبون الحين · ⏳ باقي لهم. ↑ دخل من الدكة · 🔥 نقاط انحرقت على الدكة. الجولة قبل الخصم والمجموع بعده، والبطل والمرقعة على الصافي. "تقديري" يعني نقاط ما نزلت في موقع الفانتزي للحين (مثل البونص المتوقع)، والباقي رسمي. اضغط على أي اسم تشوف تشكيلته لايف.</p></div></div>`;
   h+=`<section><div class="wrap"><h2>الأخبار العاجلة</h2>${fd.length?`<div class="box fd">${fd.map(x=>item(x)).join('')}</div>`:'<div class="box"><p class="nt m" style="margin:0">للحين ما صار شي يخص لاعبينكم.</p></div>'}</div></section>`;
   h+=duel(rows);
   T.v2.innerHTML=h;fresh.clear();
@@ -324,7 +340,7 @@ function duel(rows){
   const li=l=>l.length?l.map(x=>`<span><bdi>${esc(pn(x.id))}</bdi> <b>${x.v}</b> <i>${ST[x.st]?.[0]||''}</i></span>`).join(''):'<span class="m">ولا أحد</span>';
   const d=ra.net-rb.net;
   return `<section><div class="wrap"><h2>مواجهة لايف</h2><div class="box"><div class="vsl">${sel('la',a,b)}<span>ضد</span>${sel('lb',b,a)}</div>
-   <div class="vsb"><div><small>${esc(nick(a))}</small><b>${ra.net}</b></div><div class="vd">${d==0?'متعادلين':`${esc(nick(d>0?a:b))} متقدم بـ${Math.abs(d)}`}</div><div><small>${esc(nick(b))}</small><b>${rb.net}</b></div></div>
+   <div class="vsb"><div><small>${esc(nick(a))}</small><b>${ra.gross}</b>${ra.hit?`<small>${ltr(-ra.hit)} خصم</small>`:''}</div><div class="vd">${d==0?'متعادلين':`${esc(nick(d>0?a:b))} متقدم بـ${Math.abs(d)}${ra.hit||rb.hit?' بعد الخصم':''}`}</div><div><small>${esc(nick(b))}</small><b>${rb.gross}</b>${rb.hit?`<small>${ltr(-rb.hit)} خصم</small>`:''}</div></div>
    <p class="nt" style="font-weight:700">عند ${esc(nick(a))} بس</p><div class="pp">${li(only(A,B))}</div>
    <p class="nt" style="font-weight:700">عند ${esc(nick(b))} بس</p><div class="pp">${li(only(B,A))}</div>
    <p class="hint">الأساسيين بس، والكابتن محسوب مضاعف. ✓ لعب · ▶ يلعب · ⏳ باقي.</p></div></div></section>`;
@@ -339,7 +355,7 @@ function team(rows,fd){
   const mine=fd.filter(x=>x.ow.some(o=>o.e==e));
   T.v2.innerHTML=`<div class="vh"><div class="wrap"><div class="chips" role="group" aria-label="الفرق">${rows.map(x=>`<button type="button" data-h="#live-${x.e}" aria-pressed="${x.e==e}">${esc(nick(x.e))}</button>`).join('')}</div>
    <h1 style="margin-top:14px">${esc(nick(e))} لايف</h1><p class="sub"><a class="lk" href="#live">← الترتيب اللايف</a> · <span id="ago">آخر تحديث ${ago()}</span></p></div></div>
-   <div class="wrap pull"><div class="kp"><div><small>نقاط الجولة</small><b>${r.net}</b><i>${r.hit?'بعد خصم '+r.hit:'تقديري'}</i></div><div><small>المجموع</small><b>${T.num(r.total)}</b><i>المركز ${r.rank}</i></div>
+   <div class="wrap pull"><div class="kp"><div><small>نقاط الجولة</small><b>${r.gross}</b><i>${[qTxt(r)||'رسمي',r.hit?`${ltr(-r.hit)} خصم`:''].filter(Boolean).join(' · ')}</i></div><div><small>المجموع</small><b>${T.num(r.total)}</b><i>المركز ${r.rank}</i></div>
    <div><small>لعبوا / يلعبون / باقي</small><b>${r.c.done} / ${r.c.live} / ${r.c.left}</b><i>من الأساسيين</i></div><div><small>الكابتن</small><b>${r.cap.reduce((t,x)=>t+x.v,0)}</b><i>${r.cap.map(x=>esc(pn(x.id))).join(' + ')||'—'}</i></div></div>${r.subs.length||r.burn?`<div class="box" style="margin-top:10px">${r.subs.map(([i,o])=>`<p class="nt" style="margin:0 0 4px">↑ <bdi>${esc(pn(i))}</bdi> بيدخل بدال <bdi>${esc(pn(o))}</bdi> (ما لعب)</p>`).join('')}${r.burn?`<p class="nt" style="margin:0">🔥 انحرق على الدكة ${r.burn} نقطة</p>`:''}</div>`:''}
    ${p}<p class="hint">✓ لعب · ▶ يلعب الحين · ⏳ باقي · ✗ ما لعب · ↑↓ تبديل تلقائي متوقع · B بونص متوقع.</p>
    ${mine.length?`<div class="box fd" style="margin-top:12px">${mine.map(x=>item(x)).join('')}</div>`:''}</div>`;
@@ -383,8 +399,10 @@ async function poll(){
     const r=await fetch(`${API}games/current/?${Q}&competitions=649`,{cache:'no-store'});if(!r.ok)throw 0;
     games=(await r.json()).games||[];err='';
     const need=fixtures().filter(f=>f.game&&!f.dn&&(f.game.statusGroup==3||(f.game.statusGroup==4&&!det[f.game.id]?.done)));
-    offLoad();
+    // official points come with the first draw; a slow answer does not hold the scores back, it redraws when it lands
+    let late=false;const offP=offLoad().then(()=>{if(late&&timer)render()});
     await Promise.all(need.map(async f=>{try{const x=await fetch(`${API}game/?${Q}&gameId=${f.game.id}`,{cache:'no-store'});if(x.ok){const d=(await x.json()).game;d.done=d.statusGroup==4;det[f.game.id]=d}}catch(e){}}));
+    if(!OFF)await Promise.race([offP,new Promise(r=>setTimeout(r,4000))]);late=true;
   }catch(e){err=/github\.io$/.test(location.hostname)?'ما قدرت أوصل لنتايج المباريات، أعرض آخر نقاط رسمية':'gh'}
   last=Date.now();render();
   const live=fixtures().some(f=>f.game?.statusGroup==3),soon=fixtures().some(f=>!f.dn&&Date.parse(f.ko)-Date.now()<2*3600e3&&Date.parse(f.ko)>Date.now()-3*3600e3);

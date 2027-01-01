@@ -175,6 +175,7 @@ body.v2 #v2{display:block}
 .lt .who em.w{background:var(--snap);color:#0b0626}.lt .who em.l{background:var(--red);color:#fff}
 .lt td.big{font:900 20px/1 var(--hd)}
 .lt td.big small{display:block;font:600 11px/1.4 var(--ar);color:var(--red)}
+.lt td.big small{white-space:nowrap}.lt td.big small.q{color:var(--mute)}
 .lt .hint{padding:0 14px 12px}
 .fd{padding:4px 14px}
 .fi{padding:11px 0;border-top:1px solid var(--line)}
