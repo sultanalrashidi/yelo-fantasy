@@ -18,7 +18,31 @@ const FAPI='https://yelo-fantasy.sa-1818-e23.workers.dev/';
 let OFF=null,OFX=null,offAt=0;const OSEEN={};
 async function offLoad(){if(demo&&!window.RSL_OFFTEST||Date.now()-offAt<45000)return;offAt=Date.now();
   try{const [a,b]=await Promise.all([fetch(`${FAPI}event/${g}/live/?lite=1`,{cache:'no-store'}),fetch(`${FAPI}fixtures/?event=${g}`,{cache:'no-store'})]);
-    if(!a.ok||!b.ok)throw 0;const [x,y]=await Promise.all([a.json(),b.json()]);OFF=x;OFX=y}catch(e){offAt-=35000}}
+    if(!a.ok||!b.ok)throw 0;const [x,y]=await Promise.all([a.json(),b.json()]);offRaw=x;ofxRaw=y}catch(e){offAt-=35000}}
+// everything from a running match is shown DELAY late, so the page never gives a goal away before the broadcast does.
+// Each poll is kept as a snapshot and the page draws the newest one that is old enough. Right after opening there is
+// none yet: until then it draws the first snapshot without the last 2 minutes of play.
+const DELAY=60000;
+let offRaw=null,ofxRaw=null,buf=[];
+const isOwn=x=>/own/i.test((x.eventType?.subTypeName||'')+(x.eventType?.name||''));
+function trim(s){
+  const det={...s.det};let OFF=s.OFF;
+  const games=s.games.map(gm=>{const d=det[gm.id];if(gm.statusGroup!=3||!d||d.statusGroup!=3)return gm;
+    const cut=(d.gameTime||0)-2,late=(d.events||[]).filter(x=>x.gameTime>=cut),goals=late.filter(isGoal);
+    const side=c=>({...c,score:Math.max(0,(c.score||0)-goals.filter(x=>isOwn(x)?x.competitorId!=c.id:x.competitorId==c.id).length)});
+    const shown=String(d.gameTimeDisplay||'').replace(/^(\d+)'$/,(_,m)=>Math.max(1,m-2)+"'");
+    const t={...d,events:(d.events||[]).filter(x=>x.gameTime<cut),gameTimeDisplay:shown,homeCompetitor:side(d.homeCompetitor),awayCompetitor:side(d.awayCompetitor)};
+    det[gm.id]=t;
+    // the official numbers could give the hidden event away too
+    const fx=late.length&&s.OFX?.find(x=>x.team_h==tidOf[gm.homeCompetitor.id]&&x.team_a==tidOf[gm.awayCompetitor.id]);
+    if(fx&&OFF)OFF=Object.fromEntries(Object.entries(OFF).map(([k,v])=>[k,v.filter(x=>x.fixture!=fx.id)]));
+    return {...gm,gameTimeDisplay:shown,homeCompetitor:{...gm.homeCompetitor,score:t.homeCompetitor.score},awayCompetitor:{...gm.awayCompetitor,score:t.awayCompetitor.score}}});
+  return {...s,games,det,OFF}}
+const running=()=>buf.some(s=>s.games.some(x=>x.statusGroup==3));
+function pick(){
+  const now=Date.now();buf=buf.filter(s=>now-s.t<DELAY+45000);if(!buf.length)return;
+  const old=buf.filter(s=>now-s.t>=DELAY).at(-1),s=!running()?buf.at(-1):old||trim(buf[0]);
+  games=s.games;det=s.det;OFF=s.OFF;OFX=s.OFX}
 // one player's official line for one match; null until the official numbers are here
 const sumPts=x=>(x?.stats||[]).reduce((a,s)=>a+(s.points||0),0);
 function offOf(pid,f){
@@ -263,7 +287,7 @@ function draw(){
   if(view.e)return team(rows,fd);
   const nets=rows.map(r=>r.gross),hi=Math.max(...nets),lo=Math.min(...nets);
   const anyLive=fixtures().some(f=>f.game?.statusGroup==3);
-  let h=head(anyLive?'المباريات شغالة':allDone?REAL()?'المباراة خلصت، والتجربة ما تنحسب':(T.isFinal(g)&&!demo?'الجولة انتهت ونقاطها رسمية':'المباريات خلصت، النقاط تنتظر اعتماد موقع الفانتزي'):'ما فيه مباراة شغالة الحين')+`<div class="wrap pull">${strip(rows)}${mxPanel(rows)}`;
+  let h=head(anyLive?(demo?'المباريات شغالة':'المباريات شغالة، ومتأخرين دقيقة عشان ما نحرق عليكم'):allDone?REAL()?'المباراة خلصت، والتجربة ما تنحسب':(T.isFinal(g)&&!demo?'الجولة انتهت ونقاطها رسمية':'المباريات خلصت، النقاط تنتظر اعتماد موقع الفانتزي'):'ما فيه مباراة شغالة الحين')+`<div class="wrap pull">${strip(rows)}${mxPanel(rows)}`;
   const nw=fd.filter(x=>fresh.has(x.key)),mx=me&&nw.find(x=>x.ow.some(o=>o.e==me&&o.m>0&&o.d)),mine=mx&&alertMine(mx);
   if(mine)h+=mine;else if(nw[0]){if(me==-1)ping(nw[0]);h+=`<div class="toast">${item(nw[0],1)}</div>`}
   h+=`<div class="mybar"><label>فريقي <select id="me"><option value="0">—</option><option value="-1"${me==-1?' selected':''}>📣 الكل</option>${rows.map(r=>`<option value="${r.e}"${r.e==me?' selected':''}>${esc(nick(r.e))}</option>`).join('')}</select></label><button type="button" id="snd" aria-pressed="${localStorage.getItem('rsl_snd')=='1'}">${localStorage.getItem('rsl_snd')=='1'?'🔔 الصوت شغال':'🔕 شغّل الصوت'}</button><button type="button" id="shot">📸 صورة للقروب</button></div>`;
@@ -391,15 +415,18 @@ async function poll(){
   if(demo)return demoTick();
   try{
     const r=await fetch(`${API}games/current/?${Q}&competitions=649`,{cache:'no-store'});if(!r.ok)throw 0;
-    games=(await r.json()).games||[];err='';
-    const need=fixtures().filter(f=>f.game&&!f.dn&&(f.game.statusGroup==3||(f.game.statusGroup==4&&!det[f.game.id]?.done)));
-    // official points come with the first draw; a slow answer does not hold the scores back, it redraws when it lands
-    let late=false;const offP=offLoad().then(()=>{if(late&&timer)render()});
-    await Promise.all(need.map(async f=>{try{const x=await fetch(`${API}game/?${Q}&gameId=${f.game.id}`,{cache:'no-store'});if(x.ok){const d=(await x.json()).game;d.done=d.statusGroup==4;det[f.game.id]=d}}catch(e){}}));
-    if(!OFF)await Promise.race([offP,new Promise(r=>setTimeout(r,4000))]);late=true;
+    const gs=(await r.json()).games||[],ds={...buf.at(-1)?.det};err='';
+    const dn=new Set(fixtures().filter(f=>f.dn).map(f=>f.h+'-'+f.a)),mine=x=>{const k=tidOf[x.homeCompetitor.id]+'-'+tidOf[x.awayCompetitor.id];return !dn.has(k)&&(S.fx?.[g]||[]).some(f=>f[0]+'-'+f[1]==k)};
+    const need=gs.filter(x=>mine(x)&&(x.statusGroup==3||(x.statusGroup==4&&!ds[x.id]?.done)));
+    // official points come with the first draw; a slow answer does not hold the scores back, it joins when it lands
+    let snap=null;const offP=offLoad().then(()=>{if(snap&&timer&&snap.OFF!=offRaw){snap.OFF=offRaw;snap.OFX=ofxRaw;pick();render()}});
+    await Promise.all(need.map(async f=>{try{const x=await fetch(`${API}game/?${Q}&gameId=${f.id}`,{cache:'no-store'});if(x.ok){const d=(await x.json()).game;d.done=d.statusGroup==4;ds[f.id]=d}}catch(e){}}));
+    if(!offRaw)await Promise.race([offP,new Promise(r=>setTimeout(r,4000))]);
+    buf.push(snap={t:Date.now(),games:gs,det:ds,OFF:offRaw,OFX:ofxRaw});
   }catch(e){err=/github\.io$/.test(location.hostname)?'ما قدرت أوصل لنتايج المباريات، أعرض آخر نقاط رسمية':'gh'}
+  pick();
   last=Date.now();render();
-  const live=fixtures().some(f=>f.game?.statusGroup==3),soon=fixtures().some(f=>!f.dn&&Date.parse(f.ko)-Date.now()<2*3600e3&&Date.parse(f.ko)>Date.now()-3*3600e3);
+  const live=running(),soon=fixtures().some(f=>!f.dn&&Date.parse(f.ko)-Date.now()<2*3600e3&&Date.parse(f.ko)>Date.now()-3*3600e3);
   clearTimeout(timer);timer=setTimeout(poll,live?(err?15000:LIVE_MS):soon?60000:300000);
 }
 
