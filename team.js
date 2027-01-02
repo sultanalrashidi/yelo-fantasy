@@ -232,6 +232,9 @@ function psBody(){
       :c.m==0?(c.sub=='out'?`${lv?'ما لعب، ومتوقع يطلع':'ما لعب وطلع'} بالتبديل التلقائي، فما ينحسب لـ${who}.`:c.bench?`على دكة ${who}${begun?'، ونقاطه ما تنحسب له':''}.`:`ما ينحسب لـ${who}.`)
       :c.sub=='in'?`${lv?'متوقع يدخل':'دخل'} من الدكة بالتبديل التلقائي${begun?`، وينحسب لـ${who}`:''}.`:'';
     if(role)h+=`<p class="psl">${role}</p>`}
+  // who in the group has him this round, and how: captain, doubled defender, or left on the bench
+  const all7=ents0().filter(x=>S.picks[g]?.[x]),own=all7.map(x=>{const q=(lineOf(g,x)||[]).find(y=>y[0]==id);return q&&{e:x,m:q[1]}}).filter(Boolean);
+  h+=`<div class="psw"><p>ملكيته بالقروب: <b>${own.length} من ${all7.length}</b></p><div class="fo">${own.map(o=>`<span class="${o.m==0?'b':o.m>=2?'u':''}">${esc(nick(o.e))}${o.m==0?' (دكة)':o.m>=2?(isBus(g,o.e)?' (×2)':' (C)'):''}</span>`).join('')}</div></div>`;
   return h}
 function psDraw(){if(!ps)return;const h=psBody();if(h!==ps.h){ps.h=h;sheet.querySelector('.psb').innerHTML=h}}
 async function psLoad(){const my=ps;my.err=false;my.ex=null;psDraw();

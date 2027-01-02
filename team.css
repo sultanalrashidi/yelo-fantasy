@@ -343,3 +343,6 @@ html.lock{overflow:hidden;padding-right:var(--sbw,0px)}
 .psr{margin-top:10px;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font:700 15px/1 var(--ar);cursor:pointer}
 .vhid{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .pst tfoot th{font-weight:700}
+.psw{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.psw p{margin:0;font-size:15px;font-weight:600}
+.psw .fo span.b{color:var(--mute)}

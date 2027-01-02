@@ -13,6 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 API = 'https://fantasy.spl.com.sa/api/'
 LEAGUE = 817
+# members left out of the site altogether (stopped playing); their squads are not read or kept
+HIDE = {118555}
 
 
 def get(path):
@@ -32,7 +34,12 @@ def refresh(S, get=get):
     events = {e['id']: e for e in boot['events']}
     cur = next(e['id'] for e in boot['events'] if e['is_current'])
     nxt = next((e['id'] for e in boot['events'] if e['is_next']), None)
-    entries = [r['entry'] for r in get(f'leagues-classic/{LEAGUE}/standings/')['standings']['results']]
+    entries = [r['entry'] for r in get(f'leagues-classic/{LEAGUE}/standings/')['standings']['results'] if r['entry'] not in HIDE]
+    for h in map(str, HIDE):
+        S['hist'].pop(h, None)
+        for k in ('picks', 'subs', 'chip', 'tr'):
+            for r in S[k].values():
+                r.pop(h, None)
 
     # every round that is not final yet, plus any round missed since the last run
     for g in [g for g in range(1, cur + 1) if g not in S['final']]:
