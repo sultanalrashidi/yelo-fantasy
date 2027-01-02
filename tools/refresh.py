@@ -75,7 +75,7 @@ def refresh(S, get=get):
     used = {p[0] for r in S['picks'].values() for sq in r.values() for p in sq}
     for p in boot['elements']:
         if p['id'] in used:
-            S['players'][str(p['id'])] = [p['web_name'], p['team'], p['element_type'], f"{p['first_name']} {p['second_name']}".strip()]
+            S['players'][str(p['id'])] = [p['web_name'], p['team'], p['element_type'], f"{p['first_name']} {p['second_name']}".strip(), p.get('selected_by_percent')]
 
     byev = {}
     for f in fixtures:

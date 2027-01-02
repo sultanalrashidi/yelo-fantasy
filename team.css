@@ -346,3 +346,4 @@ html.lock{overflow:hidden;padding-right:var(--sbw,0px)}
 .psw{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .psw p{margin:0;font-size:15px;font-weight:600}
 .psw .fo span.b{color:var(--mute)}
+.psw p+p{margin-top:4px}
