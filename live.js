@@ -109,6 +109,8 @@ function one(pid,f){
 function estOne(pid,f){
   const pos=ppos(pid),gm=f.game,d=gm&&det[gm.id];
   if(!gm)return f.st?{off:1}:{st:'pre',p:0,ev:[],ko:f.ko};
+  // a postponed match: its players have not played this round, so the bench comes on for them as for anyone who did not play
+  if(gm.pp)return {st:'dnp',p:0,ev:[]};
   if(gm.statusGroup<3)return {st:'pre',p:0,ev:[],ko:gm.startTime};
   if(!d)return {off:1};
   const live=d.statusGroup==3,m=member(pid,gm,d);
@@ -181,12 +183,13 @@ const dbl=o=>o.m>=2?(bus(o.e)?' (×2)':' (C)'):'';
 function autosub(pl,e){
   if(T.isFinal(g)&&!demo)return [];
   const subs=[],act=()=>pl.filter(x=>x.m>0),cnt=ps=>act().filter(x=>ppos(x.id)==ps).length,MIN={1:1,2:3,3:2,4:1};
+  // a captain who did not play hands the double to his vice, whether or not someone comes on for him
+  const cp=pl.find(x=>x.f==1&&x.m>1&&x.st=='dnp'),vc=cp&&S.chip[g]?.[e]!='2capt'&&!bus(e)&&pl.find(y=>y.f==2&&y.m>0&&y.st!='dnp');
+  if(vc){vc.m=cp.m;cp.m=1}
   for(const x of pl.slice(0,11)){if(x.m<=0||x.st!='dnp')continue;
     for(const b of pl.slice(11)){if(b.m>0||b.in||!(b.st=='done'||b.st=='live'))continue;
       const po=ppos(x.id),pi=ppos(b.id);if((po==1)!=(pi==1))continue;
       if(po!=pi&&cnt(po)-1<MIN[po])continue;
-      const two=S.chip[g]?.[e]=='2capt';
-      if(x.f==1&&!two&&!bus(e)){const v=pl.find(y=>y.f==2&&y.m>0&&y.st!='dnp');if(v)v.m=x.m}
       b.m=bus(e)&&pi==2?2:1;b.in=x.id;x.m=0;x.out=b.id;subs.push([b.id,x.id]);break}}
   return subs;
 }
@@ -321,7 +324,7 @@ function render(){
 function draw(){
   if(!S.picks[g]||!Object.keys(S.picks[g]).length){if(!view.watch)T.v2.innerHTML=head('التشكيلات تطلع بعد ديدلاين الجولة')+`<div class="wrap pull">${strip([])}</div>`;return}
   // the table goes to the other pages too, so they count the running round exactly as this page does
-  const rows=lastRows=table(),allDone=fixtures().every(f=>f.dn||f.game?.statusGroup==4);
+  const rows=lastRows=table(),allDone=fixtures().every(f=>f.dn||f.game?.statusGroup==4||f.game?.pp);
   T.live?.(rows,{g,demo:!!demo,dead:!games.length&&!OFF,over:allDone});
   if(view.watch)return view.watch();
   const fd=feed(rows);lastFeed=fd;
@@ -408,9 +411,9 @@ function duel(rows){
 // one team's lineup right now. The bar under the name is as on the official site: lime while his match is on,
 // blue once it is over, grey with the opponent before it
 function lineup(r){const e=r.e;
-  const card=x=>{const t=pteam(x.id),fs=fixtures().filter(f=>f.h==t||f.a==t),pre=x.st=='pre'||x.st=='none';
+  const card=x=>{const t=pteam(x.id),fs=fixtures().filter(f=>f.h==t||f.a==t),pp=x.st=='dnp'&&fs.length>0&&fs.every(f=>f.game?.pp),pre=pp||x.st=='pre'||x.st=='none';
     return {id:x.id,badge:bus(e)?(x.m>=2?'×2':''):x.f==1?'C':x.f==2?'V':'',sub:x.in?'in':x.out?'out':'',tag:x.st=='dnp'||x.st=='bench'?ST[x.st][0]:'',bon:x.bon,off:x.st=='dnp',
-      bar:pre?(fs.length?(fs.every(f=>f.game?.pp)?'مؤجلة':T.oppTxt(fs,t)):'–'):x.m>0?x.v:x.p,cls:pre?'pre':x.st=='live'||x.st=='bench'?'live':'done'}};
+      bar:pre?(fs.length?(pp?'مؤجلة':T.oppTxt(fs,t)):'–'):x.m>0?x.v:x.p,cls:pre?'pre':x.st=='live'||x.st=='bench'?'live':'done'}};
   return T.pitchBox(r.pl.slice(0,11).map(card),r.pl.slice(11).map(card),{e,g,lv:1})}
 const KEY='<p class="hint pk"><i class="k live"></i>يلعب الحين <i class="k done"></i>خلصت مباراته <i class="k pre"></i>باقي له، ومكتوب الخصم · ⏳ على دكة فريقه · ✗ ما لعب · ↑↓ تبديل تلقائي متوقع · B بونص رسمي. اضغط على أي لاعب تشوف تفاصيل نقاطه.</p>';
 function team(rows,fd){
@@ -468,7 +471,7 @@ async function poll(){const my=gen;
   try{
     const r=await fetch(`${API}games/current/?${Q}&competitions=649`,{cache:'no-store'});if(!r.ok)throw 0;
     const gs=(await r.json()).games||[],ds={...buf.at(-1)?.det};err='';
-    // 365Scores files a postponed match with the finished ones: it has not been played, so its players still wait
+    // 365Scores files a postponed match with the finished ones: it is marked, so the page can say so
     gs.forEach(x=>{if(x.statusGroup==4&&/postpon|cancel|abandon|suspend|delay/i.test(x.statusText||'')){x.statusGroup=2;x.pp=1}});
     const dn=new Set(fixtures().filter(f=>f.dn).map(f=>f.h+'-'+f.a)),mine=x=>{const k=tidOf[x.homeCompetitor.id]+'-'+tidOf[x.awayCompetitor.id];return !dn.has(k)&&(S.fx?.[g]||[]).some(f=>f[0]+'-'+f[1]==k)};
     const need=gs.filter(x=>mine(x)&&(x.statusGroup==3||(x.statusGroup==4&&!ds[x.id]?.done)));
